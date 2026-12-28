@@ -1,0 +1,159 @@
+use super::*;
+pub fn open(target: &str) {
+    unsafe {
+        if ShellExecuteW(
+            null_mut(),
+            wide("open").as_ptr(),
+            wide(target).as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        ) as usize
+            <= 32
+        {
+            MessageBoxW(
+                null_mut(),
+                wide("Windows kunde inte öppna genvägen.").as_ptr(),
+                wide("Horizon").as_ptr(),
+                MB_OK | MB_ICONWARNING,
+            );
+        }
+    }
+}
+pub struct Window {
+    pub handle: HWND,
+    pub name: String,
+
+    pub icon: HICON,
+}
+pub unsafe extern "system" fn collect(h: HWND, v: LPARAM) -> i32 {
+    let list = &mut *(v as *mut Vec<Window>);
+    if IsWindowVisible(h) == 0
+        || GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW != 0
+        || !GetWindow(h, GW_OWNER).is_null()
+        || h == GetShellWindow()
+    {
+        return 1;
+    }
+    let mut cloaked = 0u32;
+    DwmGetWindowAttribute(
+        h,
+        DWMWA_CLOAKED as u32,
+        (&mut cloaked as *mut u32).cast(),
+        4,
+    );
+    if cloaked != 0 {
+        return 1;
+    }
+    let mut name = [0; 512];
+    if GetWindowTextW(h, name.as_mut_ptr(), 512) == 0 {
+        return 1;
+    }
+    let mut icon = 0usize;
+    SendMessageTimeoutW(
+        h,
+        WM_GETICON,
+        ICON_SMALL2 as usize,
+        0,
+        SMTO_ABORTIFHUNG,
+        15,
+        &mut icon,
+    );
+    if icon == 0 {
+        icon = GetClassLongPtrW(h, GCLP_HICON)
+    }
+    list.push(Window {
+        handle: h,
+        name: from(&name),
+
+        icon: icon as HICON,
+    });
+    1
+}
+pub fn list() -> Vec<Window> {
+    let mut v = vec![];
+    unsafe {
+        EnumWindows(Some(collect), &mut v as *mut _ as isize);
+    }
+    v
+}
+pub fn menu() -> Vec<(String, String)> {
+    fn scan(dir: PathBuf, l: &mut Vec<(String, String)>, depth: u8) {
+        if depth > 7 {
+            return;
+        }
+        if let Ok(entries) = fs::read_dir(dir) {
+            for e in entries.flatten() {
+                let p = e.path();
+                if p.is_symlink() {
+                    continue;
+                }
+                if p.is_dir() {
+                    scan(p, l, depth + 1)
+                } else if p.extension().is_some_and(|s| s.eq_ignore_ascii_case("lnk")) {
+                    let n = p.file_stem().unwrap().to_string_lossy().to_string();
+                    l.push((n, p.to_string_lossy().to_string()))
+                }
+            }
+        }
+    }
+    let mut v = vec![];
+    for var in ["APPDATA", "ProgramData"] {
+        scan(
+            PathBuf::from(std::env::var_os(var).unwrap())
+                .join(r"Microsoft\Windows\Start Menu\Programs"),
+            &mut v,
+            0,
+        )
+    }
+    v.sort_by_key(|x| x.0.to_lowercase());
+    v.dedup_by(|a, b| a.0 == b.0);
+    for (name, target) in [
+        ("Utforskaren", r"C:\Windows\explorer.exe"),
+        ("Inställningar", "ms-settings:"),
+        ("Aktivitetshanteraren", r"C:\Windows\System32\Taskmgr.exe"),
+        ("Kalkylatorn", r"C:\Windows\System32\calc.exe"),
+        ("Anteckningar", r"C:\Windows\System32\notepad.exe"),
+    ] {
+        v.insert(0, (name.into(), target.into()))
+    }
+    v
+}
+pub unsafe fn focus(h: HWND) {
+    if IsWindow(h) != 0 {
+        if IsIconic(h) != 0 {
+            ShowWindowAsync(h, SW_RESTORE);
+        }
+        SetForegroundWindow(h);
+    }
+}
+pub unsafe fn preview(dest: HWND, src: HWND, mut rect: RECT) -> isize {
+    let mut id = 0;
+    if DwmRegisterThumbnail(dest, src, &mut id) != 0 {
+        return 0;
+    }
+    let mut sz = SIZE::default();
+    if DwmQueryThumbnailSourceSize(id, &mut sz) == 0 && sz.cx > 0 && sz.cy > 0 {
+        let w = rect.right - rect.left;
+        let h = rect.bottom - rect.top;
+        let k = (w as f64 / sz.cx as f64).min(h as f64 / sz.cy as f64);
+        let (dx, dy) = (
+            (w - (sz.cx as f64 * k) as i32) / 2,
+            (h - (sz.cy as f64 * k) as i32) / 2,
+        );
+        rect.left += dx;
+        rect.right -= dx;
+        rect.top += dy;
+        rect.bottom -= dy;
+    }
+    let mut p = DWM_THUMBNAIL_PROPERTIES::default();
+    p.dwFlags = DWM_TNP_RECTDESTINATION | DWM_TNP_VISIBLE | DWM_TNP_OPACITY;
+    p.fVisible = 1;
+    p.opacity = 255;
+    p.rcDestination = rect;
+    if DwmUpdateThumbnailProperties(id, &p) != 0 {
+        DwmUnregisterThumbnail(id);
+        return 0;
+    }
+    id
+}

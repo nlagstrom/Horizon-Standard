@@ -1,0 +1,857 @@
+use super::*;
+fn tile(c: &mut Canvas, id: i32, x: i32, y: i32, w: i32, title: &str, val: &str, color: u32) {
+    c.rect(x, y, w, 84, 15, c.glow(id, CARD));
+    if id > 0 {
+        c.hit(id, x, y, w, 84)
+    }
+    c.text(x + 18, y + 11, w - 32, title, 13, DIM);
+    c.text(x + 18, y + 32, w - 30, val, 26, color);
+}
+fn line(c: &mut Canvas, x: i32, y: i32, w: i32, label: &str, val: &str, color: u32) {
+    c.text(x, y, w * 2 / 3, label, 15, WHITE);
+    c.print(
+        x + w * 2 / 3,
+        y,
+        w / 3,
+        24,
+        val,
+        15,
+        color,
+        true,
+        true,
+        false,
+    )
+}
+fn calendar(c: &mut Canvas, t: SYSTEMTIME, delta: i32) {
+    let months = [
+        "Januari",
+        "Februari",
+        "Mars",
+        "April",
+        "Maj",
+        "Juni",
+        "Juli",
+        "Augusti",
+        "September",
+        "Oktober",
+        "November",
+        "December",
+    ];
+    let n = t.wYear as i32 * 12 + t.wMonth as i32 - 1 + delta;
+    let y = n / 12;
+    let m = n % 12;
+    let mut days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) {
+        days[1] = 29
+    }
+    let prev = y - 1;
+    let offset =
+        (prev * 365 + prev / 4 - prev / 100 + prev / 400 + days[..m as usize].iter().sum::<i32>())
+            % 7;
+    c.text(
+        30,
+        75,
+        260,
+        &format!("{} {}", months[m as usize], y),
+        21,
+        WHITE,
+    );
+    c.button(26, 330, 74, 45, 33, "‹", false);
+    c.button(28, 384, 74, 86, 33, "I dag", delta == 0);
+    c.button(27, 479, 74, 45, 33, "›", false);
+    for (i, s) in ["Mån", "Tis", "Ons", "Tor", "Fre", "Lör", "Sön"]
+        .iter()
+        .enumerate()
+    {
+        c.print(
+            27 + 73 * i as i32,
+            119,
+            63,
+            29,
+            s,
+            13,
+            DIM,
+            true,
+            true,
+            false,
+        )
+    }
+    for d in 1..=days[m as usize] {
+        let k = d - 1 + offset;
+        let x = 27 + 73 * (k % 7);
+        let y = 156 + 39 * (k / 7);
+        let today = delta == 0 && d == t.wDay as i32;
+        if today {
+            c.rect(x + 13, y, 36, 34, 16, c.accent)
+        }
+        c.print(
+            x,
+            y,
+            63,
+            34,
+            &d.to_string(),
+            16,
+            if today {
+                BG
+            } else if k % 7 >= 5 {
+                DIM
+            } else {
+                WHITE
+            },
+            true,
+            true,
+            false,
+        )
+    }
+}
+impl Horizon {
+    pub fn render(&mut self, save: Option<PathBuf>) {
+        let data = self.cloud.lock().unwrap().clone();
+        let city = self.cfg["city"].as_str().unwrap_or("");
+        let d = if city.is_empty() || data["query"] != city {
+            Value::Null
+        } else {
+            data
+        };
+        let t = stats::clock();
+        let st = &self.st;
+        let sound = self.sound.lock().unwrap().clone();
+        let color = ACCENTS[self.cfg["tone"].as_u64().unwrap_or(0).min(5) as usize];
+        let scale = if self.s <= 1.5 { 2 } else { 1 };
+        let mut c = unsafe {
+            Canvas::new(
+                self.s * scale as f64,
+                self.width * scale,
+                self.height * scale,
+                color,
+                self.hover,
+                self.glow,
+            )
+        };
+        let time = format!("{:02}:{:02}", t.wHour, t.wMinute);
+
+        let weather = val(&d["temp"], "°");
+        let gpu = st.gpu.map(|v| format!("{v:.0} %")).unwrap_or("–".into());
+        if self.mini {
+            c.hit(68, 0, 0, 212, 40);
+            c.icon(2, 0, 41, 40, "\u{e70e}", 16, color);
+            c.text(45, 7, 70, &time, 17, WHITE);
+            c.text(112, 8, 98, &format!("CPU {:.0} %", st.cpu), 15, color);
+            let mut c = if scale == 2 { c.half() } else { c };
+            if self.pref("light") {
+                c.light()
+            };
+            c.paint(
+                self.h,
+                self.pref("light"),
+                if self.pref("solid") { 255 } else { 106 },
+                self.height as f32 / 2.,
+                None,
+                save,
+            );
+            self.hits = c.hits.clone();
+            self.dirty = false;
+            return;
+        }
+        let audio = if sound.mute {
+            "Tyst".into()
+        } else {
+            sound.volume.map_or("–".into(), |v| format!("{v} %"))
+        };
+        let mut preview = None;
+        c.y = if self.page != 0 && !self.top() {
+            EXTRA
+        } else {
+            0
+        };
+        let parts = self.panel_rects();
+        if let Some((_, bar)) = parts {
+            c.y = 0;
+            unsafe {
+                SetViewportOrgEx(c.dc, 0, bar.top * scale, null_mut());
+            }
+        }
+        let bh = self.bar_height();
+        for (id, x, w, ico, caption) in [
+            (1, 10, 49, "\u{e721}", ""),
+            (2, 64, 49, "\u{e7c4}", ""),
+            (3, 118, 116, "\u{e9d9}", "CPU"),
+            (4, 240, 120, "\u{e753}", "GPU"),
+            (5, 366, 187, "\u{e706}", "FAVORITER"),
+            (10, 559, 117, "\u{e950}", "RAM"),
+            (6, 682, 83, "\u{e767}", "LJUD"),
+            (7, 771, 139, "\u{e787}", ""),
+            (8, 916, 49, "\u{e713}", ""),
+        ] {
+            let active = id == self.page;
+            let fill = if active {
+                mix(CARD, color, 18)
+            } else if id == 5 {
+                0x050505
+            } else {
+                CARD
+            };
+            let fg = color;
+            let pill = (bh - 2).min(28);
+            let y = (bh - pill) / 2;
+            if self.hover == id || active {
+                c.rect(x, y, w, pill, pill / 2, c.glow(id, fill));
+            }
+            c.hit(id, x, 0, w, bh);
+            if w < 60 {
+                c.icon(x, 0, w, bh, ico, 18, WHITE);
+                continue;
+            }
+            if id == 7 {
+                c.print(
+                    x,
+                    0,
+                    w,
+                    bh,
+                    &format!("{}  ·  {}", time, weather),
+                    15,
+                    WHITE,
+                    true,
+                    true,
+                    false,
+                );
+                continue;
+            }
+            if id == 5 {
+                let (_side, big, action) = if !self.pref("quiet") && !sound.title.is_empty() {
+                    ("MEDIA", sound.title.clone(), 6)
+                } else {
+                    ("HORIZON", "Mina favoriter".to_owned(), 5)
+                };
+                c.hit(action, x, 0, w, bh);
+                for j in 0..5 {
+                    let a = [4, 10, 17, 12, 6][j].min(bh - 2);
+                    c.rect(
+                        x + 16 + 5 * j as i32,
+                        bh / 2 - a / 2,
+                        3,
+                        a,
+                        2,
+                        if action == 4 { AMBER } else { fg },
+                    )
+                }
+                c.print(x + 48, 0, w - 53, bh, &big, 15, WHITE, true, false, false);
+                continue;
+            }
+            let v = match id {
+                3 => format!("{:.0} %", st.cpu),
+                4 => gpu.clone(),
+                10 => format!("{:.0}%", st.ram),
+                _ => audio.clone(),
+            };
+            c.icon(
+                x + 3,
+                0,
+                32,
+                bh,
+                if id == 6 && sound.mute {
+                    "\u{e74f}"
+                } else {
+                    ico
+                },
+                18,
+                fg,
+            );
+            let label = if id == 6 { v } else { format!("{caption} {v}") };
+            c.print(x + 33, 0, w - 33, bh, &label, 13, WHITE, true, false, false)
+        }
+        if self.page != 0 {
+            c.y = if self.top() { bh } else { 0 };
+            let start = c.hits.len();
+            if let Some((panel, bar)) = parts {
+                for (_, _, t, _, b) in &mut c.hits {
+                    *t = bar.top * scale;
+                    *b = bar.bottom * scale;
+                }
+                c.s = self.panel_scale() * scale as f64;
+                c.y = 0;
+                unsafe {
+                    SetViewportOrgEx(c.dc, panel.left * scale, panel.top * scale, null_mut());
+                }
+            } else {
+                c.rect(18, 0, W - 36, 1, 0, 0x303030);
+            }
+
+            let titles = [
+                "",
+                "Start",
+                "Öppna fönster",
+                "Den här datorn",
+                "Grafik och minne",
+                "Favoriter",
+                "Medier & snabbval",
+                "Kalender",
+                "Inställningar",
+            ];
+            c.text(26, 13, 340, titles[self.page as usize], 24, WHITE);
+            for (i, s) in [
+                "Dator",
+                "Grafik",
+                "Favoriter",
+                "Media",
+                "Datum",
+                "Inställningar",
+            ]
+            .iter()
+            .enumerate()
+            {
+                let id = i as i32 + 3;
+                c.button(
+                    if id == self.page { 0 } else { id },
+                    261 + i as i32 * 106,
+                    16,
+                    101,
+                    33,
+                    s,
+                    id == self.page,
+                )
+            }
+            c.button(9, 899, 16, 48, 33, "×", false);
+            match self.page {
+                1 => {
+                    c.rect(26, 69, 564, 44, 12, CARD);
+                    c.icon(32, 69, 42, 44, "\u{e721}", 17, color);
+                    c.text(
+                        79,
+                        77,
+                        489,
+                        if self.query.is_empty() {
+                            "Skriv för att söka bland program…"
+                        } else {
+                            &self.query
+                        },
+                        17,
+                        WHITE,
+                    );
+                    let matches = self.matches();
+                    if matches.is_empty() {
+                        c.text(36, 136, 450, "Inga matchande genvägar", 16, DIM)
+                    }
+                    for (j, &idx) in matches.iter().skip(self.offset).take(7).enumerate() {
+                        let y = 124 + 39 * j as i32;
+                        let id = 2000 + idx as i32;
+                        c.rect(
+                            26,
+                            y,
+                            564,
+                            36,
+                            9,
+                            c.glow(
+                                id,
+                                if self.chosen == j + self.offset {
+                                    CARD
+                                } else {
+                                    BG
+                                },
+                            ),
+                        );
+                        c.hit(id, 26, y, 508, 36);
+                        let pinned = self.pins().contains(&self.menu[idx].1);
+                        c.button(
+                            300 + j as i32,
+                            539,
+                            y,
+                            51,
+                            36,
+                            if pinned { "★" } else { "☆" },
+                            pinned,
+                        );
+                        c.icon(30, y, 42, 36, "\u{e71d}", 15, color);
+                        c.text(78, y + 5, 453, &self.menu[idx].0, 15, WHITE)
+                    }
+                    c.text(620, 72, 320, "☆ Fäst upp till åtta favoriter", 16, WHITE);
+                    for (i, (id, name)) in [
+                        (11, "Mina favoriter"),
+                        (12, "Grafik"),
+                        (13, "Kalender"),
+                        (64, "Inställningar"),
+                        (14, "Utforskaren"),
+                        (15, "Aktivitetshanteraren"),
+                    ]
+                    .iter()
+                    .enumerate()
+                    {
+                        c.button(
+                            *id,
+                            620 + 165 * (i % 2) as i32,
+                            115 + 62 * (i / 2) as i32,
+                            158,
+                            53,
+                            name,
+                            false,
+                        )
+                    }
+                    c.text(
+                        620,
+                        316,
+                        318,
+                        &format!("{} träffar  ·  ↑  ↓  för att välja", matches.len()),
+                        14,
+                        DIM,
+                    );
+                    c.text(620, 346, 318, "Enter öppnar   ·   Esc stänger", 14, DIM)
+                }
+                2 => {
+                    c.button(29, 25, 70, 105, 34, "Uppdatera", false);
+                    c.button(30, 136, 70, 38, 34, "↑", false);
+                    c.button(31, 179, 70, 38, 34, "↓", false);
+                    c.button(79, 224, 70, 36, 34, "−", false);
+                    c.print(
+                        261,
+                        70,
+                        62,
+                        34,
+                        &format!("{} %", self.zoom()),
+                        15,
+                        WHITE,
+                        true,
+                        true,
+                        false,
+                    );
+                    c.button(80, 325, 70, 36, 34, "+", false);
+                    for (j, w) in self.wins.iter().enumerate().skip(self.offset).take(6) {
+                        let id = 1000 + j as i32;
+                        let y = 116 + 47 * (j - self.offset) as i32;
+                        c.button(id, 25, y, 336, 43, "", j == self.preview);
+                        if !w.icon.is_null() {
+                            unsafe {
+                                DrawIconEx(
+                                    c.dc,
+                                    c.p(36),
+                                    c.p(c.y + y + 10),
+                                    w.icon,
+                                    c.p(23),
+                                    c.p(23),
+                                    0,
+                                    null_mut(),
+                                    DI_NORMAL,
+                                );
+                            }
+                        }
+                        c.text(71, y + 9, 277, &w.name, 15, WHITE)
+                    }
+                    c.rect(376, 70, 573, 322, 12, CARD);
+                    if let Some(w) = self.wins.get(self.preview) {
+                        c.hit(1000 + self.preview as i32, 376, 70, 573, 322);
+                        c.print(
+                            384,
+                            185,
+                            550,
+                            64,
+                            "Klicka för att visa fönstret",
+                            16,
+                            DIM,
+                            false,
+                            true,
+                            false,
+                        );
+                        preview = Some((
+                            w.handle,
+                            RECT {
+                                left: c.p(381),
+                                right: c.p(944),
+                                top: c.p(c.y + 75),
+                                bottom: c.p(c.y + 387),
+                            },
+                        ))
+                    } else {
+                        c.text(406, 194, 492, "Inga fönster att visa", 18, DIM)
+                    }
+                }
+                3 => {
+                    for (j, (label, n)) in [
+                        ("Processor", st.cpu),
+                        ("Arbetsminne", st.ram),
+                        ("Disk C · använt", st.disk),
+                        ("Ledigt på C", st.free as f64 / 1073741824.),
+                    ]
+                    .iter()
+                    .enumerate()
+                    {
+                        let x = 26 + j as i32 * 233;
+                        tile(
+                            &mut c,
+                            15,
+                            x,
+                            71,
+                            222,
+                            label,
+                            &format!("{n:.0} {}", if j == 3 { "GiB" } else { "%" }),
+                            if *n > 90. && j != 3 { AMBER } else { color },
+                        )
+                    }
+                    c.rect(26, 172, 569, 218, 16, CARD);
+                    c.text(45, 187, 492, "CPU  /  senaste minuten", 17, WHITE);
+                    for i in 0..4 {
+                        c.rect(46, 233 + i * 45, 528, 1, 0, 0x383838)
+                    }
+                    for (j, n) in st.trend.iter().rev().enumerate() {
+                        let h = (*n * 1.35) as i32 + 2;
+                        c.rect(570 - 9 * j as i32, 370 - h, 6, h, 3, color)
+                    }
+                    c.text(620, 178, 320, "Nätverk", 18, WHITE);
+                    line(
+                        &mut c,
+                        620,
+                        224,
+                        320,
+                        "Ned  ·  Mbit/s",
+                        &format!("{:.2}", st.rx),
+                        color,
+                    );
+                    line(
+                        &mut c,
+                        620,
+                        260,
+                        320,
+                        "Upp  ·  Mbit/s",
+                        &format!("{:.2}", st.tx),
+                        color,
+                    );
+                    line(&mut c, 620, 296, 320, "GPU", &gpu, color);
+                    c.button(15, 620, 345, 322, 42, "Öppna Aktivitetshanteraren", false)
+                }
+
+                4 => {
+                    tile(
+                        &mut c,
+                        15,
+                        26,
+                        74,
+                        451,
+                        "GPU · högsta motorbelastning",
+                        &gpu,
+                        color,
+                    );
+                    tile(
+                        &mut c,
+                        15,
+                        490,
+                        74,
+                        456,
+                        "Arbetsminne",
+                        &format!("{:.0} %", st.ram),
+                        WHITE,
+                    );
+                    for (i, (v, name)) in [(st.gpu, "Grafik"), (Some(st.ram), "Minne")]
+                        .iter()
+                        .enumerate()
+                    {
+                        let y = 186 + 67 * i as i32;
+                        c.text(
+                            27,
+                            y,
+                            510,
+                            if v.is_none() {
+                                "Grafikdata saknas från drivrutinen"
+                            } else {
+                                name
+                            },
+                            16,
+                            DIM,
+                        );
+                        c.rect(26, y + 32, 920, 12, 6, CARD);
+                        c.rect(
+                            26,
+                            y + 32,
+                            (v.unwrap_or_default() * 9.2) as i32,
+                            12,
+                            6,
+                            color,
+                        )
+                    }
+                    c.button(15, 26, 337, 450, 50, "Aktivitetshanteraren", true);
+                    c.button(18, 490, 337, 457, 50, "Bildskärmsinställningar", false)
+                }
+                5 => {
+                    let pins = self.pins();
+                    c.text(
+                        26,
+                        71,
+                        658,
+                        "Fäst program med stjärnan i Start. Klicka på × för att lossa.",
+                        15,
+                        DIM,
+                    );
+                    c.button(1, 749, 66, 196, 40, "Sök program", true);
+                    if pins.is_empty() {
+                        c.text(26, 150, 850, "Här visas dina favoritprogram", 22, WHITE)
+                    }
+                    for (i, path) in pins.iter().enumerate() {
+                        let x = 26 + 469 * (i % 2) as i32;
+                        let y = 126 + (i / 2) as i32 * 68;
+                        if let Some(idx) = self.menu.iter().position(|v| &v.1 == path) {
+                            c.button(2000 + idx as i32, x, y, 392, 55, &self.menu[idx].0, false)
+                        } else {
+                            c.text(x, y + 15, 390, "Genväg saknas", 15, DIM)
+                        }
+                        c.button(310 + i as i32, x + 400, y, 51, 55, "×", false)
+                    }
+                }
+                6 => {
+                    c.rect(26, 71, 431, 317, 18, CARD);
+                    c.icon(45, 89, 60, 55, "\u{e8d6}", 32, color);
+                    c.text(
+                        52,
+                        151,
+                        380,
+                        if sound.title.is_empty() {
+                            "Ingen aktiv mediesession"
+                        } else {
+                            &sound.title
+                        },
+                        21,
+                        WHITE,
+                    );
+                    c.text(52, 184, 378, &sound.artist, 14, DIM);
+                    for (i, ico) in ["\u{e892}", "\u{e768}  \u{e769}", "\u{e893}"]
+                        .iter()
+                        .enumerate()
+                    {
+                        let x = 48 + 130 * i as i32;
+                        c.button(40 + i as i32, x, 231, 123, 50, "", i == 1);
+                        c.icon(x, 231, 123, 50, ico, 17, WHITE)
+                    }
+                    c.button(43, 46, 308, 90, 50, &audio, sound.mute);
+                    c.rect(150, 330, 281, 6, 3, 0x454545);
+                    c.rect(150, 330, 281 * sound.volume.unwrap_or(0) / 100, 6, 3, color);
+                    for i in 0..=100 {
+                        c.hit(100 + i, 149 + i * 281 / 100, 307, 4, 50)
+                    }
+                    c.text(483, 77, 440, "Snabbval i Windows", 18, WHITE);
+                    for (i, (id, n)) in [
+                        (16, "Wi-Fi"),
+                        (17, "Bluetooth"),
+                        (18, "Bildskärm"),
+                        (20, "Nattläge"),
+                        (19, "Ljudenheter"),
+                        (23, "Volymmixer"),
+                        (21, "Strömläge"),
+                        (22, "Aviseringar"),
+                    ]
+                    .iter()
+                    .enumerate()
+                    {
+                        c.button(
+                            *id,
+                            483 + 235 * (i % 2) as i32,
+                            124 + 67 * (i / 2) as i32,
+                            225,
+                            59,
+                            n,
+                            false,
+                        )
+                    }
+                }
+                7 => {
+                    calendar(&mut c, t, self.month);
+                    c.rect(558, 70, 391, 324, 18, CARD);
+                    let name = d["name"].as_str().unwrap_or(if city.is_empty() {
+                        "Välj väderort"
+                    } else if d["failed"] == true {
+                        "Kunde inte hämta vädret"
+                    } else {
+                        "Hämtar väder…"
+                    });
+                    c.text(577, 88, 351, name, 19, WHITE);
+                    c.text(
+                        577,
+                        126,
+                        351,
+                        &format!(
+                            "{}   ·   Vind {}   ·   {}",
+                            weather,
+                            val(&d["wind"], " m/s"),
+                            local_time(d["at"].as_i64().unwrap_or_default())
+                        ),
+                        15,
+                        color,
+                    );
+                    c.rect(576, 173, 354, 44, 10, BG);
+                    c.text(
+                        589,
+                        181,
+                        326,
+                        if self.query.is_empty() {
+                            "Skriv ort här…"
+                        } else {
+                            &self.query
+                        },
+                        16,
+                        WHITE,
+                    );
+                    c.button(32, 576, 231, 173, 41, "Hämta väder", true);
+                    c.button(33, 758, 231, 172, 41, "Stäng av", false);
+                    c.text(
+                        577,
+                        286,
+                        355,
+                        "Orten skickas till Open-Meteo vid hämtning.",
+                        14,
+                        DIM,
+                    );
+                    c.button(24, 576, 330, 174, 42, "Open-Meteo ↗", false);
+                    c.button(25, 758, 330, 170, 42, "Datum och tid", false)
+                }
+                8 => {
+                    c.text(26, 72, 435, "Utseende", 19, WHITE);
+                    for (j, &co) in ACCENTS.iter().enumerate() {
+                        let x = 26 + j as i32 * 72;
+                        c.button(49 + j as i32, x, 116, 65, 47, "", co == color);
+                        c.rect(x + 20, 128, 24, 24, 12, co)
+                    }
+                    for (x, id, label) in [
+                        (26, 73, format!("Höjd {} px", self.bar_px())),
+                        (245, 75, format!("Längd {} px", self.width)),
+                    ] {
+                        c.button(id, x, 178, 38, 42, "−", false);
+                        c.print(x + 38, 178, 130, 42, &label, 15, WHITE, true, true, false);
+                        c.button(id + 1, x + 168, 178, 38, 42, "+", false);
+                    }
+                    c.button(
+                        58,
+                        26,
+                        233,
+                        235,
+                        42,
+                        if self.top() {
+                            "Placering  ·  Överkant"
+                        } else {
+                            "Placering  ·  Underkant"
+                        },
+                        false,
+                    );
+                    c.button(
+                        70,
+                        270,
+                        233,
+                        181,
+                        42,
+                        if self.pref("light") {
+                            "Ljust tema"
+                        } else {
+                            "Mörkt tema"
+                        },
+                        true,
+                    );
+                    c.button(63, 26, 288, 191, 42, "Återställ val", false);
+                    c.button(
+                        72,
+                        226,
+                        288,
+                        225,
+                        42,
+                        if self.pref("pinned") {
+                            "Dölj automatiskt · Av"
+                        } else {
+                            "Dölj automatiskt · På"
+                        },
+                        !self.pref("pinned"),
+                    );
+                    for (j, (label, k)) in [
+                        ("Glaseffekt", "solid"),
+                        ("Animationer", "still"),
+                        ("Musik i mitten", "quiet"),
+                        ("Spelläge vid helskärm", "no_game"),
+                    ]
+                    .iter()
+                    .enumerate()
+                    {
+                        let active = !self.pref(k);
+                        c.button(
+                            59 + j as i32,
+                            484,
+                            77 + j as i32 * 53,
+                            462,
+                            45,
+                            &format!("{label}    ·    {}", if active { "På" } else { "Av" }),
+                            active,
+                        )
+                    }
+                    c.button(
+                        71,
+                        484,
+                        289,
+                        462,
+                        43,
+                        if self.replacing {
+                            "Visa Windows aktivitetsfält"
+                        } else {
+                            "Ersätt Windows aktivitetsfält"
+                        },
+                        self.replacing,
+                    );
+
+                    c.button(67, 26, 350, 137, 43, "Minimera", true);
+                    c.button(66, 171, 350, 146, 43, "Manual", false);
+                    c.button(64, 330, 350, 300, 43, "Windows-inställningar", false);
+                    c.button(65, 645, 350, 301, 43, "Avsluta Horizon", false)
+                }
+                _ => {}
+            }
+            if let Some((panel, _)) = parts {
+                let (x, y) = (panel.left * scale, panel.top * scale);
+                for (_, l, t, r, b) in &mut c.hits[start..] {
+                    *l += x;
+                    *r += x;
+                    *t += y;
+                    *b += y;
+                }
+                if let Some((_, r)) = &mut preview {
+                    r.left += x;
+                    r.right += x;
+                    r.top += y;
+                    r.bottom += y;
+                }
+                unsafe {
+                    SetViewportOrgEx(c.dc, 0, 0, null_mut());
+                }
+            }
+        }
+        let mut c = if scale == 2 { c.half() } else { c };
+        if self.pref("light") {
+            c.light()
+        };
+        c.paint(
+            self.h,
+            self.pref("light"),
+            if self.pref("solid") {
+                255
+            } else if self.page == 0 {
+                96
+            } else {
+                142
+            },
+            if self.page == 0 {
+                self.height as f32 / 2.
+            } else {
+                (44. * self.panel_scale()).round() as f32 / 2.
+            },
+            parts,
+            save,
+        );
+        self.hits = c.hits.clone();
+        if let Some((src, r)) = preview {
+            if self.thumb == 0 && !self.diagnostic {
+                self.thumb = unsafe {
+                    apps::preview(
+                        self.h,
+                        src,
+                        RECT {
+                            left: r.left / scale,
+                            right: r.right / scale,
+                            top: r.top / scale,
+                            bottom: r.bottom / scale,
+                        },
+                    )
+                }
+            }
+        }
+        self.dirty = false
+    }
+}

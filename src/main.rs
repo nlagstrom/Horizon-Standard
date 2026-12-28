@@ -1,0 +1,1091 @@
+#![windows_subsystem = "windows"]
+use serde_json::Value;
+use std::{
+    fs,
+    mem::size_of_val,
+    path::PathBuf,
+    ptr::null_mut,
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+use windows_sys::Win32::{
+    Foundation::*,
+    Graphics::{Dwm::*, Gdi::*},
+    System::LibraryLoader::GetModuleHandleW,
+    UI::{HiDpi::*, Shell::*, WindowsAndMessaging::*},
+};
+mod stats;
+mod taskbar;
+mod weather;
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain([0]).collect()
+}
+fn from(s: &[u16]) -> String {
+    String::from_utf16_lossy(s.split(|c| *c == 0).next().unwrap())
+}
+
+mod apps;
+mod draw;
+
+use draw::*;
+use stats::{Sound, Stats};
+use std::sync::mpsc::{channel, Sender};
+fn file(name: &str) -> PathBuf {
+    PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap())
+        .join("Horizon Standard")
+        .join(name)
+}
+fn epoch() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs() as i64
+}
+fn val(v: &Value, end: &str) -> String {
+    v.as_f64()
+        .map(|n| format!("{n:.1}{end}").replace('.', ","))
+        .unwrap_or("–".into())
+}
+fn read_conf() -> Value {
+    fs::read(file("val.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .filter(|v| v.is_object())
+        .unwrap_or(serde_json::json!({}))
+}
+fn local_time(secs: i64) -> String {
+    unsafe {
+        if secs <= 0 || secs > 5000000000 {
+            return "–".into();
+        }
+        let t = (secs + 11644473600) * 10000000;
+        let ft = FILETIME {
+            dwHighDateTime: (t >> 32) as u32,
+            dwLowDateTime: t as u32,
+        };
+        let (mut utc, mut local) = (SYSTEMTIME::default(), SYSTEMTIME::default());
+        windows_sys::Win32::System::Time::FileTimeToSystemTime(&ft, &mut utc);
+        windows_sys::Win32::System::Time::SystemTimeToTzSpecificLocalTime(
+            std::ptr::null(),
+            &utc,
+            &mut local,
+        );
+        format!("{:02}:{:02}", local.wHour, local.wMinute)
+    }
+}
+struct Horizon {
+    h: HWND,
+    page: i32,
+    cfg: Value,
+    st: Stats,
+    cloud: Arc<Mutex<Value>>,
+    sound: Arc<Mutex<Sound>>,
+    tx: Sender<i32>,
+    wins: Vec<apps::Window>,
+    prior: HWND,
+    menu: Vec<(String, String)>,
+    query: String,
+    offset: usize,
+    chosen: usize,
+    hits: Vec<(i32, i32, i32, i32, i32)>,
+    hover: i32,
+    glow: i32,
+    preview: usize,
+    thumb: isize,
+    weather_tx: Sender<String>,
+    month: i32,
+    s: f64,
+    width: i32,
+    height: i32,
+    diagnostic: bool,
+    replacing: bool,
+    guard_start: usize,
+    dirty: bool,
+    mini: bool,
+}
+impl Horizon {
+    fn switch_bar(&mut self, want: bool) {
+        use taskbar::*;
+        self.replacing = want;
+        if want {
+            self.guard_start = now();
+            let exe = std::env::current_exe()
+                .unwrap()
+                .with_file_name("horizon-standard-guard.exe");
+            if !set(self.h, UI, now())
+                || !set(self.h, WANTED, 1)
+                || (!recent(self.h, GUARD)
+                    && std::process::Command::new(exe)
+                        .arg("--relay")
+                        .arg(std::process::id().to_string())
+                        .spawn()
+                        .is_err())
+            {
+                self.switch_bar(false);
+                return;
+            }
+        } else {
+            set(self.h, WANTED, 0);
+            restore(std::process::id() as usize);
+        }
+        self.layout();
+    }
+    fn pulse(&mut self) {
+        use taskbar::*;
+        set(self.h, UI, now());
+        if self.replacing {
+            if prop(self.h, WANTED) == 0
+                || (!recent(self.h, GUARD) && now().saturating_sub(self.guard_start) > 4500)
+            {
+                self.switch_bar(false);
+            }
+        } else if prop(tray(), LEASE) == std::process::id() as usize {
+            restore(std::process::id() as usize);
+        }
+    }
+    fn top(&self) -> bool {
+        self.cfg["top"].as_bool().unwrap_or(false)
+    }
+    fn pref(&self, k: &str) -> bool {
+        self.cfg[k].as_bool().unwrap_or(false)
+    }
+    fn zone(&self, x: i32, y: i32) -> i32 {
+        self.hits
+            .iter()
+            .rev()
+            .find(|(_, l, t, r, b)| x >= *l && y >= *t && x < *r && y < *b)
+            .map_or(0, |r| r.0)
+    }
+    fn pins(&self) -> Vec<String> {
+        self.cfg["pins"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|x| x.as_str().map(str::to_owned))
+            .take(8)
+            .collect()
+    }
+    fn matches(&self) -> Vec<usize> {
+        let query = self.query.to_lowercase();
+        self.menu
+            .iter()
+            .enumerate()
+            .filter(|(_, x)| x.0.to_lowercase().contains(&query))
+            .map(|(i, _)| i)
+            .collect()
+    }
+    fn release(&mut self) {
+        if self.thumb != 0 {
+            unsafe {
+                DwmUnregisterThumbnail(self.thumb);
+            }
+            self.thumb = 0;
+        }
+    }
+    fn bar_px(&self) -> i32 {
+        self.cfg["bar_px"].as_i64().unwrap_or(30).clamp(20, 72) as i32
+    }
+    fn bar_height(&self) -> i32 {
+        (self.bar_px() as f64 / self.s).round() as i32
+    }
+    fn zoom(&self) -> i32 {
+        if self.page < 2 {
+            return 100;
+        }
+        self.cfg["panel_zoom"].as_i64().unwrap_or(75).clamp(60, 100) as i32
+    }
+    fn panel_scale(&self) -> f64 {
+        self.s * (self.zoom() as f64 / 100.)
+    }
+    fn panel_rects(&self) -> Option<(RECT, RECT)> {
+        if self.zoom() == 100 {
+            return None;
+        }
+        let width = (W as f64 * self.panel_scale()).round() as i32;
+        let left = (self.width - width) / 2;
+        let ph = (EXTRA as f64 * self.panel_scale()).round() as i32;
+        let top = if self.top() { self.bar_px() + 6 } else { 0 };
+        let by = if self.top() { 0 } else { ph + 6 };
+        Some((
+            RECT {
+                left,
+                top,
+                right: left + width,
+                bottom: top + ph,
+            },
+            RECT {
+                left: 0,
+                top: by,
+                right: self.width,
+                bottom: by + self.bar_px(),
+            },
+        ))
+    }
+    fn resize_panel(&mut self, delta: i32) {
+        if self.page < 2 {
+            return;
+        }
+        self.cfg["panel_zoom"] = (self.zoom() + delta).clamp(60, 100).into();
+        self.layout();
+        self.dirty = true;
+        if !self.diagnostic {
+            let _ = fs::write(file("val.json"), self.cfg.to_string());
+        }
+    }
+    fn layout(&mut self) {
+        unsafe {
+            self.release();
+            let mut area = RECT::default();
+            SystemParametersInfoW(SPI_GETWORKAREA, 0, (&mut area as *mut RECT).cast(), 0);
+            let factor = self.cfg["size"].as_f64().unwrap_or(0.85).clamp(0.75, 1.35);
+            self.s = (GetDpiForSystem() as f64 / 96. * factor)
+                .min((area.right - area.left - 16) as f64 / W as f64)
+                .min((area.bottom - area.top - 96) as f64 / EXTRA as f64)
+                .max(0.45);
+            self.width = (self.s * if self.mini { 212. } else { W as f64 }).round() as i32;
+            self.height = if self.mini {
+                (40. * self.s).round() as i32
+            } else {
+                self.bar_px()
+                    + if self.page != 0 {
+                        (EXTRA as f64 * self.panel_scale()).round() as i32
+                            + if self.zoom() < 100 { 6 } else { 0 }
+                    } else {
+                        0
+                    }
+            };
+            let x = (area.left + area.right - self.width) / 2;
+            let y = if self.top() {
+                area.top + if self.replacing { 0 } else { 10 }
+            } else {
+                if self.replacing {
+                    GetSystemMetrics(SM_CYSCREEN) - self.height
+                } else {
+                    area.bottom - self.height - 10
+                }
+            };
+
+            let ex = GetWindowLongW(self.h, GWL_EXSTYLE) as u32;
+            let float = self.page == 0;
+            if ex & WS_EX_LAYERED == 0 {
+                SetWindowLongW(self.h, GWL_EXSTYLE, (ex | WS_EX_LAYERED) as i32);
+            }
+            // All views own their alpha mask. A DWM backdrop leaks through the corners.
+            let diameter = if float {
+                self.height
+            } else {
+                (44. * self.s).round() as i32
+            };
+            // Leave a pixel for antialiasing. Clip any underlying compositor surface too.
+            let pad = if float && self.height < 32 { 0 } else { 1 };
+            let region = if let Some((panel, bar)) = self.panel_rects() {
+                let d = (44. * self.panel_scale()).round() as i32;
+                let r = CreateRoundRectRgn(
+                    panel.left,
+                    panel.top,
+                    panel.right + 1,
+                    panel.bottom + 1,
+                    d,
+                    d,
+                );
+                let b = CreateRoundRectRgn(
+                    0,
+                    bar.top,
+                    self.width + 1,
+                    bar.bottom + 1,
+                    self.bar_px(),
+                    self.bar_px(),
+                );
+                CombineRgn(r, r, b, RGN_OR);
+                DeleteObject(b);
+                r
+            } else {
+                CreateRoundRectRgn(
+                    -pad,
+                    -pad,
+                    self.width + 1 + pad,
+                    self.height + 1 + pad,
+                    diameter + 2 * pad,
+                    diameter + 2 * pad,
+                )
+            };
+            if !region.is_null() && SetWindowRgn(self.h, region, 0) == 0 {
+                DeleteObject(region);
+            }
+            SetWindowPos(
+                self.h,
+                HWND_TOPMOST,
+                x,
+                y,
+                self.width,
+                self.height,
+                SWP_NOACTIVATE,
+            );
+            self.dirty = true;
+        }
+    }
+    fn verify_corners(&self) {
+        unsafe {
+            let r = CreateRectRgn(0, 0, 0, 0);
+            assert!(GetWindowRgn(self.h, r) > 1);
+            assert_ne!(
+                GetWindowLongW(self.h, GWL_EXSTYLE) as u32 & WS_EX_LAYERED,
+                0
+            );
+            let edge = if self.panel_rects().is_some() {
+                1
+            } else if self.page == 0 {
+                self.height / 10
+            } else {
+                (3. * self.s) as i32
+            };
+            for x in [edge, self.width - 1 - edge] {
+                for y in [edge, self.height - 1 - edge] {
+                    assert_eq!(
+                        PtInRegion(r, x, y),
+                        0,
+                        "{}x{} ({x},{y})",
+                        self.width,
+                        self.height
+                    );
+                }
+            }
+            assert_ne!(PtInRegion(r, self.width / 2, self.height / 2), 0);
+            DeleteObject(r);
+        }
+    }
+    fn go(&mut self, n: i32) {
+        self.mini = n == 99;
+        self.page = if self.mini { 0 } else { n };
+        self.hover = 0;
+        self.chosen = 0;
+        self.offset = 0;
+        self.preview = 0;
+        self.query.clear();
+        self.month = 0;
+        if n == 2 {
+            self.wins = apps::list()
+        }
+        self.layout();
+        if self.page != 0 && !self.diagnostic {
+            unsafe {
+                SetForegroundWindow(self.h);
+                SetFocus(self.h);
+            }
+        }
+    }
+    fn toggle_window(&mut self, target: HWND) {
+        let prior = self.prior;
+        self.go(0);
+        unsafe {
+            if IsWindow(target) == 0 {
+                return;
+            }
+            if should_minimize(target, prior, IsIconic(target) != 0) {
+                ShowWindowAsync(target, SW_MINIMIZE);
+                self.prior = null_mut();
+            } else {
+                apps::focus(target);
+                self.prior = target;
+            }
+        }
+    }
+    fn launch(&mut self, path: &str) {
+        self.go(0);
+        apps::open(path)
+    }
+    fn scroll(&mut self, delta: i32) {
+        let len = match self.page {
+            1 => self.matches().len(),
+            2 => self.wins.len(),
+            _ => return,
+        };
+        let count = match self.page {
+            1 => 7,
+            2 => 6,
+            _ => 4,
+        };
+        self.offset =
+            (self.offset as i32 + delta).clamp(0, len.saturating_sub(count) as i32) as usize;
+        self.chosen = self.offset;
+        if self.page == 2 {
+            self.release();
+            self.preview = self.offset;
+        }
+        self.dirty = true;
+    }
+    fn action(&mut self, id: i32) {
+        self.dirty = true;
+        match id {
+            67 => self.go(99),
+            68 => self.go(0),
+            1..=8 => self.go(if id == self.page { 0 } else { id }),
+            9 => self.go(0),
+            10 => self.go(3),
+            11 => self.go(5),
+            12 => self.go(4),
+            13 => self.go(7),
+            14 => self.launch(r"C:\Windows\explorer.exe"),
+            15 => self.launch(r"C:\Windows\System32\Taskmgr.exe"),
+            16 => self.launch("ms-settings:network-wifi"),
+            17 => self.launch("ms-settings:bluetooth"),
+            18 => self.launch("ms-settings:display"),
+            19 => self.launch("ms-settings:sound"),
+            20 => self.launch("ms-settings:nightlight"),
+            21 => self.launch("ms-settings:powersleep"),
+            22 => self.launch("ms-settings:notifications"),
+            23 => self.launch("ms-settings:apps-volume"),
+            24 => self.launch("https://open-meteo.com/"),
+            32 | 33 => {
+                let q = if id == 33 {
+                    String::new()
+                } else {
+                    self.query.trim().to_owned()
+                };
+                if id == 32 && q.chars().count() < 2 {
+                    return;
+                }
+                self.cfg["city"] = q.clone().into();
+                self.query.clear();
+                let _ = fs::write(file("val.json"), self.cfg.to_string());
+                *self.cloud.lock().unwrap() = Value::Null;
+                let _ = self.weather_tx.send(q);
+            }
+            300..=306 => {
+                let list = self.matches();
+                if let Some(idx) = list.get((id - 300) as usize + self.offset) {
+                    let mut pins = self.pins();
+                    let item = &self.menu[*idx].1;
+                    if pins.contains(item) {
+                        pins.retain(|p| p != item)
+                    } else if pins.len() < 8 {
+                        pins.push(item.clone())
+                    } else {
+                        self.go(5);
+                        return;
+                    }
+                    self.cfg["pins"] = pins.into();
+                    let _ = fs::write(file("val.json"), self.cfg.to_string());
+                }
+            }
+            310..=317 => {
+                let mut pins = self.pins();
+                let idx = (id - 310) as usize;
+                if idx < pins.len() {
+                    pins.remove(idx);
+                    self.cfg["pins"] = pins.into();
+                    let _ = fs::write(file("val.json"), self.cfg.to_string());
+                }
+            }
+            79 => self.resize_panel(-5),
+            80 => self.resize_panel(5),
+            70 => self.cfg["light"] = (!self.pref("light")).into(),
+            25 => self.launch("ms-settings:dateandtime"),
+            26 => self.month = (self.month - 1).max(-120),
+            27 => self.month = (self.month + 1).min(120),
+            28 => self.month = 0,
+            29 => self.go(2),
+            30 => self.scroll(-1),
+            31 => self.scroll(1),
+            40..=43 => {
+                let _ = self.tx.send(id - 39);
+            }
+            49..=54 => self.cfg["tone"] = (id - 49).into(),
+            71 => self.switch_bar(!self.replacing),
+            72 => self.cfg["pinned"] = (!self.pref("pinned")).into(),
+            73 | 74 => {
+                let px = self.bar_px();
+                self.cfg["bar_px"] = (px + if id == 73 { -1 } else { 1 }).clamp(20, 72).into()
+            }
+            75 | 76 => {
+                let dpi = unsafe { GetDpiForSystem() } as f64 / 96.;
+                let px = self.width + if id == 75 { -32 } else { 32 };
+                self.cfg["size"] = (px as f64 / (dpi * W as f64)).clamp(0.75, 1.35).into()
+            }
+
+            58 => self.cfg["top"] = (!self.top()).into(),
+            59..=62 => {
+                let key = ["solid", "still", "quiet", "no_game"][(id - 59) as usize];
+                self.cfg[key] = (!self.pref(key)).into()
+            }
+            63 => {
+                for k in [
+                    "tone",
+                    "top",
+                    "size",
+                    "solid",
+                    "light",
+                    "still",
+                    "panel_zoom",
+                    "bar_px",
+                    "pinned",
+                ] {
+                    self.cfg.as_object_mut().unwrap().remove(k);
+                }
+            }
+            64 => self.launch("ms-settings:"),
+            65 => unsafe { PostQuitMessage(0) },
+            66 => self.launch(file("Manual.txt").to_str().unwrap()),
+            100..=200 => {
+                let _ = self.tx.send(id);
+            }
+            1000..=1999 => {
+                if let Some(w) = self.wins.get((id - 1000) as usize) {
+                    self.toggle_window(w.handle);
+                }
+            }
+            2000.. => {
+                if let Some(item) = self.menu.get((id - 2000) as usize) {
+                    self.launch(&item.1.clone())
+                }
+            }
+            _ => {}
+        }
+        if (49..=63).contains(&id) || id == 70 || (72..=76).contains(&id) {
+            let _ = fs::write(file("val.json"), self.cfg.to_string());
+            self.layout();
+        }
+    }
+    fn key(&mut self, k: u32) {
+        if k == 27 {
+            self.go(0);
+            return;
+        }
+        if self.page == 7 {
+            match k {
+                8 => {
+                    self.query.pop();
+                }
+                13 => self.action(32),
+                _ => {}
+            }
+            self.dirty = true;
+            return;
+        }
+        if self.page == 1 {
+            let len = self.matches().len();
+            match k {
+                8 => {
+                    self.query.pop();
+                    self.offset = 0;
+                    self.chosen = 0
+                }
+                38 => self.chosen = self.chosen.saturating_sub(1),
+                40 => self.chosen = (self.chosen + 1).min(len.saturating_sub(1)),
+                13 => {
+                    if let Some(&v) = self.matches().get(self.chosen) {
+                        self.action(2000 + v as i32)
+                    }
+                }
+                _ => {}
+            }
+            self.offset = self
+                .offset
+                .min(self.chosen)
+                .max(self.chosen.saturating_sub(6));
+            self.dirty = true
+        }
+    }
+}
+
+mod views;
+use std::sync::atomic::{AtomicBool, Ordering};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+static PREVIOUS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static REPAINT: AtomicBool = AtomicBool::new(true);
+static REFLOW: AtomicBool = AtomicBool::new(false);
+unsafe extern "system" fn proc(h: HWND, msg: u32, a: WPARAM, b: LPARAM) -> LRESULT {
+    match msg {
+        WM_ERASEBKGND => return 1,
+        WM_PAINT => {
+            ValidateRect(h, std::ptr::null());
+            REPAINT.store(true, Ordering::Relaxed);
+            return 0;
+        }
+        WM_DISPLAYCHANGE | WM_SETTINGCHANGE | WM_DPICHANGED => {
+            REFLOW.store(true, Ordering::Relaxed);
+            return 0;
+        }
+        WM_MOUSEACTIVATE => {
+            let active = GetForegroundWindow();
+            if active != h && !active.is_null() {
+                PREVIOUS.store(active as usize, Ordering::Relaxed);
+            }
+            return MA_ACTIVATE as isize;
+        }
+        WM_DESTROY => {
+            PostQuitMessage(0);
+            return 0;
+        }
+        _ => {}
+    }
+    DefWindowProcW(h, msg, a, b)
+}
+fn should_minimize(target: HWND, prior: HWND, minimized: bool) -> bool {
+    !minimized && target == prior && !target.is_null()
+}
+fn covers_screen(r: RECT, style: u32, w: i32, h: i32) -> bool {
+    style & WS_CAPTION != WS_CAPTION && r.left == 0 && r.top == 0 && r.right == w && r.bottom == h
+}
+unsafe fn full(h: HWND) -> bool {
+    let fg = GetForegroundWindow();
+    if fg == h || fg.is_null() || fg == GetShellWindow() {
+        return false;
+    }
+    let mut class = [0; 80];
+    GetClassNameW(fg, class.as_mut_ptr(), 80);
+    if matches!(
+        from(&class).as_str(),
+        "Progman" | "WorkerW" | "Shell_TrayWnd"
+    ) {
+        return false;
+    }
+    let mut r = RECT::default();
+    if GetWindowRect(fg, &mut r) == 0 {
+        return false;
+    }
+    covers_screen(
+        r,
+        GetWindowLongW(fg, GWL_STYLE) as u32,
+        GetSystemMetrics(SM_CXSCREEN),
+        GetSystemMetrics(SM_CYSCREEN),
+    )
+}
+fn main() {
+    unsafe {
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let diagnostic = std::env::args().any(|a| a == "--check");
+        let arg = std::env::args().nth(1).unwrap_or_default();
+        if arg == "--restore" {
+            taskbar::release();
+            return;
+        }
+        if arg == "--status" {
+            use taskbar::*;
+            let a = find(CLASS);
+            let t = tray();
+            println!(
+                "{}",
+                serde_json::json!({"app":pid(a),"shown":visible(a),"intentional":prop(a,FULL)!=0,"tray":pid(t),"visible":visible(t),"owner":prop(t,LEASE),"guard":recent(a,GUARD),"enabled":prop(a,WANTED)==1,"ui":recent(a,UI)})
+            );
+            return;
+        }
+        if !diagnostic && !taskbar::find("HorizonFloat01").is_null() {
+            MessageBoxW(
+                null_mut(),
+                wide("Avsluta Horizon innan du startar Horizon Standard.").as_ptr(),
+                wide("Horizon Standard").as_ptr(),
+                MB_OK,
+            );
+            return;
+        }
+        let class = wide(if diagnostic {
+            "StandardCheck01"
+        } else {
+            "StandardFloat01"
+        });
+        if !diagnostic && !FindWindowW(class.as_ptr(), std::ptr::null()).is_null() {
+            return;
+        }
+        let _ = fs::create_dir_all(file(""));
+        let module = GetModuleHandleW(std::ptr::null());
+        let mut wc = WNDCLASSW::default();
+        wc.hInstance = module;
+        wc.lpfnWndProc = Some(proc);
+        wc.lpszClassName = class.as_ptr();
+        wc.hCursor = LoadCursorW(null_mut(), IDC_ARROW);
+        if RegisterClassW(&wc) == 0 {
+            std::process::exit(1)
+        }
+        let h = CreateWindowExW(
+            WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
+            class.as_ptr(),
+            wide("Horizon Standard").as_ptr(),
+            WS_POPUP,
+            0,
+            0,
+            W,
+            H,
+            null_mut(),
+            null_mut(),
+            module,
+            std::ptr::null(),
+        );
+        if h.is_null() {
+            std::process::exit(2)
+        }
+        // Never paint a second system frame behind the per-pixel glass.
+        for (key, n) in [(20, 1i32), (33, 1), (34, -2), (38, 1)] {
+            DwmSetWindowAttribute(h, key, (&n as *const i32).cast(), 4);
+        }
+        let (weather_tx, weather_rx) = channel();
+        let cloud = Arc::new(Mutex::new(Value::Null));
+        let remote = cloud.clone();
+        let sound = Arc::new(Mutex::new(Sound::default()));
+        let output = sound.clone();
+        let (tx, rx) = channel();
+        std::thread::spawn(move || stats::sound(rx, output));
+        let cfg = read_conf();
+        let mut app = Horizon {
+            h,
+            cfg,
+            st: Stats::default(),
+            page: 0,
+            cloud,
+            sound,
+            tx,
+            wins: vec![],
+            prior: null_mut(),
+            menu: vec![],
+            query: String::new(),
+            offset: 0,
+            chosen: 0,
+            hits: vec![],
+            hover: 0,
+            glow: 0,
+            preview: 0,
+            thumb: 0,
+            weather_tx,
+            month: 0,
+            s: 1.,
+            width: W,
+            height: H,
+            diagnostic,
+            replacing: false,
+            guard_start: 0,
+            dirty: true,
+            mini: false,
+        };
+        app.st.sample();
+        app.menu = apps::menu();
+        if diagnostic {
+            let mut report = format!("Menu={}\n", app.menu.len());
+            if std::env::args().any(|a| a == "--weather-test") {
+                report += &format!("weather={}\n", weather::lookup("Berlin").is_some());
+            }
+            std::thread::sleep(Duration::from_millis(800));
+            app.st.sample();
+            report += &format!(
+                "Audio={} CPU={:.1} RAM={} Network={:.2}\n",
+                app.sound.lock().unwrap().volume.is_some(),
+                app.st.cpu,
+                app.st.ram,
+                app.st.rx
+            );
+            app.cfg["top"] = true.into();
+            for page in 0..=8 {
+                app.go(page);
+                if page == 2 {
+                    report += &format!("Windows={}\n", app.wins.len());
+                    if let Some(source) = app.wins.first() {
+                        let id = apps::preview(
+                            h,
+                            source.handle,
+                            RECT {
+                                left: 10,
+                                top: 10,
+                                right: 100,
+                                bottom: 100,
+                            },
+                        );
+                        report += &format!("DWM={}\n", id != 0);
+                        if id != 0 {
+                            DwmUnregisterThumbnail(id);
+                        }
+                    }
+                }
+                app.render(
+                    if matches!(page, 0 | 3 | 4 | 5 | 7 | 8)
+                        && std::env::args().any(|a| a == "--render")
+                    {
+                        Some(PathBuf::from(format!("qa{page}.bmp")))
+                    } else {
+                        None
+                    },
+                );
+                assert!(app.hits.len() >= 9)
+            }
+            app.go(99);
+            app.render(None);
+            app.verify_corners();
+            assert_eq!(app.zone(20, 20), 68);
+            app.action(68);
+            assert!(!app.mini);
+            for factor in [0.85, 1., 1.15] {
+                app.cfg["size"] = factor.into();
+                for page in 1..=8 {
+                    app.go(page);
+                    app.render(None);
+                    app.verify_corners();
+                }
+                app.go(0);
+                app.render(None);
+                app.verify_corners();
+            }
+            report += "Corners PASS\n";
+            for size in [0.75, 0.85, 1.35] {
+                for px in [20, 24, 29, 30, 72] {
+                    app.cfg["size"] = size.into();
+                    app.cfg["bar_px"] = px.into();
+                    app.go(0);
+                    app.render(None);
+                    app.verify_corners();
+                    let width = app.width;
+                    assert_eq!(app.height, px);
+                    app.go(8);
+                    app.render(None);
+                    assert_eq!(app.width, width);
+                    for id in 72..=76 {
+                        assert!(app.hits.iter().any(|a| a.0 == id));
+                    }
+                }
+            }
+            app.cfg["bar_px"] = 24.into();
+            app.cfg["size"] = 0.85.into();
+            for top in [true, false] {
+                app.cfg["top"] = top.into();
+                app.go(1);
+                let start = (app.width, app.height);
+                app.go(2);
+                let width = app.width;
+                for z in [60, 75, 95, 100] {
+                    app.go(2);
+                    app.resize_panel(z - app.zoom());
+                    app.render(None);
+                    assert_eq!(width, app.width);
+                    if let Some((panel, bar)) = app.panel_rects() {
+                        assert!((panel.left + panel.right - width).abs() <= 1);
+                        assert_eq!(bar.bottom - bar.top, 24);
+                        assert_eq!(
+                            app.zone(
+                                panel.left + (242. * app.panel_scale()) as i32,
+                                panel.top + (87. * app.panel_scale()) as i32
+                            ),
+                            79
+                        );
+                        assert_eq!(app.zone(width - 30, (bar.top + bar.bottom) / 2), 8);
+                    }
+                    let height = app.height;
+                    for page in 3..=8 {
+                        app.go(page);
+                        app.render(None);
+                        assert_eq!((app.zoom(), app.width, app.height), (z, width, height));
+                        assert_eq!(app.panel_rects().is_some(), z != 100);
+                    }
+                }
+                app.go(1);
+                assert_eq!((app.width, app.height), start);
+            }
+            app.go(2);
+            app.resize_panel(75 - app.zoom());
+            if std::env::args().any(|a| a == "--render") {
+                app.render(Some(PathBuf::from("panel.bmp")));
+            }
+            report += "Shared panel size (2-8), unchanged Start and bar PASS\n";
+            report += "Size controls PASS\n";
+
+            app.cfg["top"] = false.into();
+            app.cfg["light"] = true.into();
+            for page in 1..=8 {
+                app.go(page);
+                app.render(None);
+                assert_eq!(
+                    app.zone(
+                        app.width - 29 * app.width / W,
+                        app.height - 14 * app.width / W
+                    ),
+                    8
+                )
+            }
+            app.go(1);
+            app.query = "Kalkylatorn".into();
+            report += &format!("GPU={:?}\n", app.st.gpu);
+            report += &format!("Search={} Layouts=17\n", app.matches().len());
+            fs::write("diagnostic.txt", report).unwrap();
+            DestroyWindow(h);
+            return;
+        }
+        if let Some(city) = app.cfg["city"].as_str() {
+            let _ = app.weather_tx.send(city.to_owned());
+        }
+        std::thread::spawn(move || weather::worker(weather_rx, remote));
+        app.layout();
+        let mut fullscreen = !app.pref("no_game") && full(h);
+        let mut hidden = fullscreen;
+        let mut last_over = Instant::now();
+        taskbar::set(h, taskbar::FULL, hidden as usize);
+        if !hidden {
+            ShowWindow(h, SW_SHOWNOACTIVATE);
+        }
+        let mut msg = MSG::default();
+
+        let mut last = Instant::now();
+        let mut pressed = 0;
+        let mut pos = POINT::default();
+        let mut animation = false;
+
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
+        if SetTimer(h, 10, 80, None) == 0 {
+            return;
+        }
+        if arg != "--try" {
+            RegisterHotKey(h, 731, MOD_ALT | MOD_CONTROL | MOD_NOREPEAT, VK_F11 as u32);
+            if !hidden {
+                app.render(None);
+            }
+            app.switch_bar(true);
+        }
+        while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
+            let x = msg.lParam as i16 as i32;
+            let y = (msg.lParam >> 16) as i16 as i32;
+            let id = app.zone(x, y);
+            match msg.message {
+                WM_HOTKEY if msg.wParam == 731 => app.switch_bar(!app.replacing),
+                WM_LBUTTONDOWN => {
+                    pressed = id;
+                    let prior = PREVIOUS.swap(0, Ordering::Relaxed) as HWND;
+                    if app.page == 0 && !prior.is_null() {
+                        app.prior = prior;
+                    }
+                }
+                WM_LBUTTONUP => {
+                    if id == pressed && id != 0 {
+                        app.action(id)
+                    }
+                    pressed = 0;
+                }
+                WM_MBUTTONUP => app.go(if app.mini { 0 } else { 99 }),
+                WM_RBUTTONUP => app.go(8),
+                WM_MOUSEWHEEL => {
+                    let dir = if (msg.wParam >> 16) as i16 > 0 { 1 } else { -1 };
+                    if app.page >= 2 && msg.wParam & 8 != 0 {
+                        app.resize_panel(dir * 5)
+                    } else {
+                        app.scroll(-dir)
+                    }
+                }
+
+                WM_MOUSEMOVE => {
+                    if app.page == 2
+                        && (1000..2000).contains(&id)
+                        && app.preview != (id - 1000) as usize
+                    {
+                        app.preview = (id - 1000) as usize;
+                        app.release();
+                        app.dirty = true;
+                    }
+                    if app.hover != id {
+                        app.hover = id;
+                        app.glow = if app.pref("still") { 14 } else { 3 };
+                        app.dirty = true;
+                        if !app.pref("still") {
+                            SetTimer(h, 11, 16, None);
+                            animation = true;
+                        }
+                    }
+                }
+                WM_TIMER => {
+                    if animation {
+                        app.glow = (app.glow + 2).min(15);
+                        app.dirty = true;
+                        if app.glow >= 15 {
+                            KillTimer(h, 11);
+                            animation = false
+                        }
+                    }
+                    if msg.wParam == 10 {
+                        app.pulse();
+                        let active = GetForegroundWindow();
+                        if app.page == 0 && !active.is_null() && active != h {
+                            app.prior = active;
+                        }
+                        GetCursorPos(&mut pos);
+                        let at_edge = if app.top() {
+                            pos.y >= 0 && pos.y < 3
+                        } else {
+                            pos.y >= GetSystemMetrics(SM_CYSCREEN) - 3
+                                && pos.y < GetSystemMetrics(SM_CYSCREEN)
+                        };
+                        ScreenToClient(h, &mut pos);
+                        let near = pos.x >= 0
+                            && pos.x < app.width
+                            && (at_edge || (!hidden && pos.y >= 0 && pos.y < app.height));
+                        if near
+                            || app.page != 0
+                            || !app.replacing
+                            || app.pref("pinned")
+                            || pressed != 0
+                        {
+                            last_over = Instant::now();
+                        }
+                        if pos.x < 0 || pos.y < 0 || pos.x >= app.width || pos.y >= app.height {
+                            if app.hover != 0 {
+                                app.hover = 0;
+                                app.dirty = true
+                            }
+                        }
+                        if app.page != 0 && GetForegroundWindow() != h {
+                            app.go(0)
+                        }
+                        if last.elapsed() >= Duration::from_secs(1) {
+                            last = Instant::now();
+                            app.st.sample();
+                            app.dirty = true;
+                            let was_full = fullscreen;
+                            fullscreen = !app.pref("no_game") && full(h);
+                            if was_full && !fullscreen {
+                                last_over = Instant::now();
+                            }
+                        }
+                        let hide = fullscreen || last_over.elapsed() >= Duration::from_millis(1400);
+                        if hidden != hide {
+                            hidden = hide;
+                            if hidden {
+                                taskbar::set(h, taskbar::FULL, 1);
+                                ShowWindow(h, SW_HIDE);
+                            } else {
+                                ShowWindow(h, SW_SHOWNOACTIVATE);
+                                taskbar::set(h, taskbar::FULL, 0);
+                                app.dirty = true;
+                            }
+                        }
+                    }
+                }
+                WM_KEYDOWN => {
+                    app.key(msg.wParam as u32);
+                    TranslateMessage(&msg);
+                }
+                WM_CHAR => {
+                    if matches!(app.page, 1 | 7) && app.query.len() < 100 {
+                        if let Some(ch) =
+                            char::from_u32(msg.wParam as u32).filter(|ch| !ch.is_control())
+                        {
+                            app.query.push(ch);
+                            app.chosen = 0;
+                            app.offset = 0;
+                            app.dirty = true
+                        }
+                    }
+                }
+                _ => {
+                    TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
+            }
+            if REFLOW.swap(false, Ordering::Relaxed) {
+                app.layout()
+            }
+            if REPAINT.swap(false, Ordering::Relaxed) {
+                app.dirty = true
+            }
+            if !hidden && app.dirty {
+                app.render(None);
+            }
+        }
+        taskbar::set(h, taskbar::WANTED, 0);
+        taskbar::restore(std::process::id() as usize);
+        UnregisterHotKey(h, 731);
+        app.release();
+        DestroyWindow(h);
+    }
+}

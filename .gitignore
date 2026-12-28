@@ -1,0 +1,13 @@
+/target/
+/outputs/
+*.exe
+*.bmp
+/qa*.png
+/diagnostic.txt
+/val.json
+.env*
+*.key
+*.pem
+*.pfx
+*.der
+
