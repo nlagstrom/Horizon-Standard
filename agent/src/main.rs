@@ -87,7 +87,64 @@ fn label(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"_.@:-".contains(&b))
         && !s.starts_with('-')
 }
-fn prom(query: &str) -> Option<Vec<Value>> {
+fn endpoint(cfg: &Value) -> Option<String> {
+    let base = match cfg.get("prometheus_url") {
+        None => "http://127.0.0.1:9090",
+        Some(v) => v.as_str()?,
+    };
+    let raw = base
+        .strip_prefix("https://")
+        .or_else(|| base.strip_prefix("http://"))?;
+    let mut parts = raw.trim_end_matches('/').split('/');
+    let authority = parts.next()?;
+    if authority.is_empty()
+        || base.len() > 512
+        || parts.any(|p| {
+            p.is_empty()
+                || p == "."
+                || p == ".."
+                || !p
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        })
+    {
+        return None;
+    }
+    let port = if let Some(ip) = authority.strip_prefix('[') {
+        let (addr, tail) = ip.split_once(']')?;
+        addr.parse::<std::net::Ipv6Addr>().ok()?;
+        if tail.is_empty() {
+            None
+        } else {
+            Some(tail.strip_prefix(':')?)
+        }
+    } else {
+        let (host, port) = authority
+            .split_once(':')
+            .map_or((authority, None), |(a, b)| (a, Some(b)));
+        if host.is_empty()
+            || host.split('.').any(|p| {
+                p.is_empty()
+                    || p.starts_with('-')
+                    || p.ends_with('-')
+                    || !p
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+            })
+        {
+            return None;
+        }
+        port
+    };
+    if let Some(p) = port {
+        if !p.bytes().all(|b| b.is_ascii_digit()) || p.parse::<u16>().ok()? == 0 {
+            return None;
+        }
+    }
+    Some(format!("{}/api/v1/query", base.trim_end_matches('/')))
+}
+fn prom(cfg: &Value, query: &str) -> Option<Vec<Value>> {
+    let url = endpoint(cfg)?;
     let body = run(
         "/usr/bin/curl",
         &[
@@ -99,7 +156,7 @@ fn prom(query: &str) -> Option<Vec<Value>> {
             "--get",
             "--data-urlencode",
             &format!("query={query}"),
-            "http://127.0.0.1:9090/api/v1/query",
+            &url,
         ],
     )?;
     parse_prom(&body)
@@ -143,9 +200,15 @@ fn main() {
     };
     let (c0, n0) = sample();
     let start = Instant::now();
-    std::thread::sleep(Duration::from_millis(650));
+    std::thread::sleep(Duration::from_secs(3));
     let (c1, n1) = sample();
-    let traffic = rates(n0, n1, start.elapsed().as_secs_f64());
+    let interval = start.elapsed().as_secs_f64();
+    let traffic = rates(n0, n1, interval);
+    let boot = read("/proc/stat").and_then(|s| {
+        s.lines()
+            .find_map(|l| l.strip_prefix("btime ")?.parse::<u64>().ok())
+    });
+    let counters = json!({"boot":boot,"dev":dev,"cpu":c1,"net":n1});
     let busy = c0.zip(c1).and_then(|((t, i), (u, j))| {
         let total = u.checked_sub(t)?;
         let idle = j.checked_sub(i)?;
@@ -245,8 +308,8 @@ fn main() {
     }
     let mut prometheus = Value::Null;
     if cfg["prometheus"] == true {
-        let firing = prom("topk(20,ALERTS{alertstate=\"firing\"})");
-        let probes = prom("topk(20,probe_success)");
+        let firing = prom(&cfg, "topk(20,ALERTS{alertstate=\"firing\"})");
+        let probes = prom(&cfg, "topk(20,probe_success)");
         prometheus = json!(firing.is_some() && probes.is_some());
         for a in firing.into_iter().flatten() {
             if let Some(s) = a["metric"]["alertname"].as_str() {
@@ -263,7 +326,7 @@ fn main() {
     }
     println!(
         "{}",
-        json!({"schema":1,"at":now,"cpu":busy,"ram":ram,"disk":disk,"load":load,"uptime":up,"net":traffic,"docker":docker.and_then(|d|Some([d["running"].as_u64()?,d["total"].as_u64()?])).filter(|a|a[0]<=a[1]),"backup":backup,"checks":checks,"alerts":alerts,"prometheus":prometheus,"monitored":cfg["prometheus"]==true||cfg["security"].as_array().is_some_and(|v|!v.is_empty())})
+        json!({"schema":1,"at":now,"window":interval,"counters":counters,"cpu":busy,"ram":ram,"disk":disk,"load":load,"uptime":up,"net":traffic,"docker":docker.and_then(|d|Some([d["running"].as_u64()?,d["total"].as_u64()?])).filter(|a|a[0]<=a[1]),"backup":backup,"checks":checks,"alerts":alerts,"prometheus":prometheus,"monitored":cfg["prometheus"]==true||cfg["security"].as_array().is_some_and(|v|!v.is_empty())})
     );
 }
 #[cfg(test)]
@@ -284,6 +347,35 @@ mod tests {
     fn network() {
         assert_eq!(net(" eth0: 11 0 0 0 0 0 0 0 32", "eth0"), Some((11, 32)));
         assert!(rates(Some((20, 30)), Some((1, 2)), 1.).is_none());
+    }
+    #[test]
+    fn endpoints() {
+        assert_eq!(
+            endpoint(&json!({})).unwrap(),
+            "http://127.0.0.1:9090/api/v1/query"
+        );
+        for base in [
+            "http://172.18.0.2:9090",
+            "https://monitor.example/prom/",
+            "http://[::1]:9090",
+            "http://metrics_a:9090",
+        ] {
+            assert!(endpoint(&json!({"prometheus_url":base})).is_some());
+        }
+        for base in [
+            "",
+            "file:///tmp/x",
+            "http://bad:0",
+            "http://a:65536",
+            "http://a:1:2",
+            "http://a/../x",
+            "https://a?key=x",
+            "https://a@b",
+            "http://[bad]",
+            "http://a#b",
+        ] {
+            assert!(endpoint(&json!({"prometheus_url":base})).is_none());
+        }
     }
     #[test]
     fn config() {
