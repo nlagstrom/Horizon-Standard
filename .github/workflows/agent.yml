@@ -1,0 +1,34 @@
+name: Linux agent
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  agent:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: agent
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: cargo test --locked --release
+      - run: cargo build --locked --release
+      - name: Check Linux snapshot
+        run: |
+          set -eo pipefail
+          target/release/horizon-agent --snapshot | jq -e '.schema==1 and (.cpu|type=="number") and (.ram|type=="number") and (.uptime>0) and (.disk|type=="number") and (.net|length==2) and .docker==null and .prometheus==null and .monitored==false'
+          if target/release/horizon-agent --unknown; then exit 1; fi
+          cd target/release
+          sha256sum horizon-agent > horizon-agent.sha256
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: horizon-agent-linux-x86_64
+          if-no-files-found: error
+          path: |
+            agent/target/release/horizon-agent
+            agent/target/release/horizon-agent.sha256
