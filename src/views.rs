@@ -461,14 +461,17 @@ impl Horizon {
             c.button(9, 899, 16, 48, 33, "×", false);
             match self.page {
                 1 => {
-                    c.rect(26, 69, 564, 44, 12, CARD);
-                    c.icon(32, 69, 42, 44, "\u{e721}", 17, color);
+                    let fav = self.favorites && self.query.is_empty();
+                    c.button(318, 26, 71, 114, 40, tr("Favoriter", "Favorites"), fav);
+                    c.button(319, 146, 71, 126, 40, tr("Alla program", "All apps"), !fav);
+                    c.rect(280, 69, 310, 44, 12, CARD);
+                    c.icon(284, 69, 42, 44, "\u{e721}", 17, color);
                     c.text(
-                        79,
+                        326,
                         77,
-                        489,
+                        250,
                         if self.query.is_empty() {
-                            tr("Skriv för att söka bland program…", "Search apps…")
+                            tr("Sök bland alla program…", "Search apps…")
                         } else {
                             &self.query
                         },
@@ -481,7 +484,14 @@ impl Horizon {
                             36,
                             136,
                             450,
-                            tr("Inga matchande genvägar", "No matching shortcuts"),
+                            if fav {
+                                tr(
+                                    "Fäst program med stjärnan i Alla program.",
+                                    "Pin apps with the star in All apps.",
+                                )
+                            } else {
+                                tr("Inga matchande genvägar", "No matching shortcuts")
+                            },
                             16,
                             DIM,
                         )
@@ -506,14 +516,22 @@ impl Horizon {
                         );
                         c.hit(id, 26, y, 508, 36);
                         let pinned = self.pins().contains(&self.menu[idx].1);
-                        c.button(
-                            300 + j as i32,
-                            539,
+                        let star = 300 + j as i32;
+                        c.hit(star, 534, y, 56, 36);
+                        c.icon(
+                            534,
                             y,
-                            51,
+                            56,
                             36,
-                            if pinned { "★" } else { "☆" },
-                            pinned,
+                            if pinned { "\u{e735}" } else { "\u{e734}" },
+                            17,
+                            if pinned {
+                                0xffc45c
+                            } else if self.hover == star {
+                                WHITE
+                            } else {
+                                DIM
+                            },
                         );
                         c.icon(30, y, 42, 36, "\u{e71d}", 15, color);
                         c.text(78, y + 5, 453, &self.menu[idx].0, 15, WHITE)
@@ -523,8 +541,8 @@ impl Horizon {
                         72,
                         320,
                         tr(
-                            "☆ Fäst upp till åtta favoriter",
-                            "☆ Pin up to eight favorites",
+                            "Stjärnan fäster eller lossar",
+                            "Click a star to pin or unpin",
                         ),
                         16,
                         WHITE,
@@ -575,7 +593,17 @@ impl Horizon {
                         ),
                         14,
                         DIM,
-                    )
+                    );
+                    if self.save_failed {
+                        c.text(
+                            620,
+                            375,
+                            320,
+                            tr("Kunde inte spara favoriter", "Could not save favorites"),
+                            14,
+                            0xff9966,
+                        )
+                    }
                 }
                 2 => {
                     c.button(29, 25, 70, 105, 34, tr("Uppdatera", "Refresh"), false);
@@ -795,15 +823,40 @@ impl Horizon {
                     c.text(
                         26,
                         71,
-                        658,
-                        tr(
-                            "Fäst program med stjärnan i Start. Klicka på × för att lossa.",
-                            "Use the star in Start to pin apps. Click × to unpin.",
-                        ),
+                        470,
+                        if self.save_failed {
+                            tr("Kunde inte spara favoriter", "Could not save favorites")
+                        } else {
+                            tr(
+                                "Fäst med stjärnan i Start. Ta bort med ×.",
+                                "Pin with a star in Start. Unpin with ×.",
+                            )
+                        },
                         15,
                         DIM,
                     );
                     c.button(1, 749, 66, 196, 40, tr("Sök program", "Search apps"), true);
+                    if pins.len() > 8 {
+                        let pages = pins.len().div_ceil(8);
+                        if self.offset > 0 {
+                            c.button(320, 506, 66, 50, 40, "←", false)
+                        }
+                        c.print(
+                            560,
+                            66,
+                            124,
+                            40,
+                            &format!("{} / {}", self.offset + 1, pages),
+                            15,
+                            WHITE,
+                            false,
+                            true,
+                            false,
+                        );
+                        if self.offset + 1 < pages {
+                            c.button(321, 688, 66, 50, 40, "→", false)
+                        }
+                    }
                     if pins.is_empty() {
                         c.text(
                             26,
@@ -817,7 +870,7 @@ impl Horizon {
                             WHITE,
                         )
                     }
-                    for (i, path) in pins.iter().enumerate() {
+                    for (i, path) in pins.iter().skip(self.offset * 8).take(8).enumerate() {
                         let x = 26 + 469 * (i % 2) as i32;
                         let y = 126 + (i / 2) as i32 * 68;
                         if let Some(idx) = self.menu.iter().position(|v| &v.1 == path) {

@@ -97,6 +97,8 @@ struct Horizon {
     prior: HWND,
     menu: Vec<(String, String)>,
     query: String,
+    favorites: bool,
+    save_failed: bool,
     offset: usize,
     chosen: usize,
     hits: Vec<(i32, i32, i32, i32, i32)>,
@@ -174,10 +176,30 @@ impl Horizon {
             .into_iter()
             .flatten()
             .filter_map(|x| x.as_str().map(str::to_owned))
-            .take(8)
             .collect()
     }
+    fn save_pins(&mut self, pins: Vec<String>) {
+        let mut next = self.cfg.clone();
+        next["pins"] = pins.into();
+        if !self.diagnostic {
+            let tmp = file("val.pins.tmp");
+            self.save_failed = fs::write(&tmp, next.to_string())
+                .and_then(|_| fs::rename(tmp, file("val.json")))
+                .is_err();
+            if self.save_failed {
+                return;
+            }
+        }
+        self.cfg = next;
+    }
     fn matches(&self) -> Vec<usize> {
+        if self.page == 1 && self.favorites && self.query.is_empty() {
+            return self
+                .pins()
+                .iter()
+                .filter_map(|path| self.menu.iter().position(|v| &v.1 == path))
+                .collect();
+        }
         let query = self.query.to_lowercase();
         self.menu
             .iter()
@@ -367,6 +389,13 @@ impl Horizon {
         }
     }
     fn go(&mut self, n: i32) {
+        if n == 1 {
+            self.favorites = self.page != 5
+                && self
+                    .pins()
+                    .iter()
+                    .any(|path| self.menu.iter().any(|v| &v.1 == path));
+        }
         self.hub.note.clear();
         self.mini = n == 99;
         self.page = if self.mini { 0 } else { n };
@@ -409,6 +438,13 @@ impl Horizon {
     }
     fn scroll(&mut self, delta: i32) {
         let len = match self.page {
+            5 => {
+                self.offset = (self.offset as i32 + delta)
+                    .clamp(0, (self.pins().len().saturating_sub(1) / 8) as i32)
+                    as usize;
+                self.dirty = true;
+                return;
+            }
             1 | 12 => self.matches().len(),
             2 => self.wins.len(),
             _ => return,
@@ -465,6 +501,14 @@ impl Horizon {
                 *self.cloud.lock().unwrap() = Value::Null;
                 let _ = self.weather_tx.send(q);
             }
+            318 | 319 => {
+                self.favorites = id == 318;
+                self.offset = 0;
+                self.chosen = 0;
+                self.query.clear();
+            }
+            320 => self.scroll(-1),
+            321 => self.scroll(1),
             300..=306 => {
                 let list = self.matches();
                 if let Some(idx) = list.get((id - 300) as usize + self.offset) {
@@ -472,23 +516,22 @@ impl Horizon {
                     let item = &self.menu[*idx].1;
                     if pins.contains(item) {
                         pins.retain(|p| p != item)
-                    } else if pins.len() < 8 {
-                        pins.push(item.clone())
                     } else {
-                        self.go(5);
-                        return;
+                        pins.push(item.clone())
                     }
-                    self.cfg["pins"] = pins.into();
-                    let _ = fs::write(file("val.json"), self.cfg.to_string());
+                    self.save_pins(pins);
+                    let n = self.matches().len();
+                    self.offset = self.offset.min(n.saturating_sub(7));
+                    self.chosen = self.chosen.min(n.saturating_sub(1));
                 }
             }
             310..=317 => {
                 let mut pins = self.pins();
-                let idx = (id - 310) as usize;
+                let idx = self.offset * 8 + (id - 310) as usize;
                 if idx < pins.len() {
                     pins.remove(idx);
-                    self.cfg["pins"] = pins.into();
-                    let _ = fs::write(file("val.json"), self.cfg.to_string());
+                    self.save_pins(pins);
+                    self.scroll(0);
                 }
             }
             79 => self.resize_panel(-5),
@@ -844,6 +887,8 @@ fn main() {
             prior: null_mut(),
             menu: vec![],
             query: String::new(),
+            favorites: false,
+            save_failed: false,
             offset: 0,
             chosen: 0,
             hits: vec![],
@@ -1110,6 +1155,50 @@ fn main() {
                 )
             }
             app.go(1);
+            app.cfg["pins"] = serde_json::json!([]);
+            app.action(319);
+            let original = app.menu.clone();
+            app.menu = (0..10)
+                .map(|i| (format!("App {i}"), format!("app-{i}")))
+                .collect();
+            for i in 0..10 {
+                app.query = format!("App {i}");
+                app.action(300);
+            }
+            app.go(0);
+            app.go(1);
+            assert_eq!(app.matches(), (0..10).collect::<Vec<_>>());
+            app.render(None);
+            for id in [318, 319, 300, 2000] {
+                let &(_, l, t, r, b) = app.hits.iter().find(|h| h.0 == id).unwrap();
+                assert_eq!(app.zone((l + r) / 2, (t + b) / 2), id);
+            }
+            app.go(5);
+            app.action(321);
+            app.render(None);
+            assert!(app.hits.iter().any(|h| h.0 == 2008));
+            app.action(310);
+            assert_eq!(app.pins()[8], "app-9");
+            app.action(310);
+            assert_eq!(app.offset, 0);
+            app.go(1);
+            assert_eq!(app.matches().len(), 10);
+            app.action(318);
+            app.scroll(1);
+            app.action(306);
+            assert_eq!(app.offset, 0);
+            app.query = "App 8".into();
+            assert_eq!(app.matches(), vec![8]);
+            app.action(318);
+            for _ in 0..7 {
+                app.action(300)
+            }
+            assert!(app.matches().is_empty());
+            app.render(None);
+            app.action(319);
+            assert_eq!(app.matches().len(), 10);
+            app.menu = original;
+            report += "Favorites PASS\n";
             app.query = tr("Kalkylatorn", "Calculator").into();
             report += &format!("GPU={:?}\n", app.st.gpu);
             report += &format!("Search={} Layouts=17\n", app.matches().len());

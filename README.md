@@ -13,9 +13,13 @@ A compact glass taskbar for Windows 11 x64, built in Rust.
 
 </div>
 
-## 0.5.1 preview · Modules and Linux monitoring
+## 0.5.2 preview · Favorites in Start
 
-[Get the unsigned preview and Horizon Agent](https://github.com/nlagstrom/Horizon-Standard/releases/tag/v0.5.1) · [Server guide](Servers.txt)
+[Download the 0.5.2 installer (unsigned)](https://github.com/nlagstrom/Horizon-Standard/releases/download/v0.5.2/Horizon-Standard-Setup.exe)
+
+Click a star in All apps. Start will show your favorites first. Type to search all apps. You can now pin more than eight favorites.
+
+[Get the unsigned preview and Horizon Agent](https://github.com/nlagstrom/Horizon-Standard/releases/tag/v0.5.2) · [Server guide](Servers.txt)
 
 Right-click and choose **Modules**. Choose what appears, bind local apps and add HTTPS shortcuts. Connect up to six Linux servers using your own OpenSSH aliases, including over an existing WireGuard tunnel. Server polling is off by default. The agent runs on demand without listening on a new port.
 
