@@ -11,10 +11,10 @@ impl Drop for Handle {
         }
     }
 }
-fn get(host: &str, path: &str) -> Option<Value> {
+pub fn get(host: &str, path: &str) -> Option<Value> {
     unsafe {
         let s = Handle(WinHttpOpen(
-            wide("Horizon Standard/0.1").as_ptr(),
+            wide("Horizon Standard/0.4").as_ptr(),
             WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
             null(),
             null(),
@@ -64,7 +64,7 @@ pub fn lookup(city: &str) -> Option<Value> {
     let q: String = city.bytes().map(|b| format!("%{b:02X}")).collect();
     let geo = get(
         "geocoding-api.open-meteo.com",
-        &format!("/v1/search?name={q}&count=1&language=sv"),
+        &format!("/v1/search?name={q}&count=1&language={}", tr("sv", "en")),
     )?;
     let g = &geo["results"][0];
     let lat = g["latitude"].as_f64()?;

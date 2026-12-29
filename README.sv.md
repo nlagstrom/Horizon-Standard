@@ -1,0 +1,49 @@
+<div align="center">
+<img src="assets/horizon.svg" width="78" alt="">
+
+# Horizon Standard
+
+[English](README.md) · Svenska
+
+Ett kompakt aktivitetsfält med glaseffekt för Windows 11 x64, byggt i Rust.
+
+**[Ladda ner för Windows](https://github.com/nlagstrom/Horizon-Standard/releases/latest/download/Horizon-Standard-Setup.exe)** · [18 sekunders visning](https://github.com/nlagstrom/Horizon-Standard/releases/download/v0.4.0/Horizon-Standard-Demo.mp4) · [Versionsnyheter](https://github.com/nlagstrom/Horizon-Standard/releases/latest)
+
+</div>
+
+![Horizon med systemöversikt](assets/settings-sv.png)
+
+Sök efter appar, fäst favoriter och växla mellan fönster med förhandsvisning. Klicka på klockan för kalender och väder. Bilderna och den ljudlösa visningen använder exempeldata.
+
+## Kom igång
+
+1. Avsluta Horizon Standard före en uppdatering. Kör installationsfilen och välj svenska eller engelska. Automatisk start vid inloggning är förvald och kan väljas bort.
+2. För pekaren till mitten av skärmens nederkant. Högerklicka för inställningar. Auto väljer svenska på svenska Windows och annars engelska. Du kan själv välja språk när som helst.
+3. Välj höjd (20–72 px) oberoende av längden. Använd Ctrl + mushjulet över en panel för att skala alla sju panelerna tillsammans (60–100 %). Startmenyn och aktivitetsfältet behåller sina mått.
+
+**Tillbaka till Windows** — Horizon döljer huvudskärmens aktivitetsfält som standard. Tryck **Ctrl+Alt+F11** för att visa det igen. Windows-tangenten öppnar fortfarande Start. En hjälpprocess återställer aktivitetsfältet om Horizon avslutas oväntat. Starta `HorizonStandard.exe --try` för att prova båda samtidigt.
+
+## Integritet och uppdateringar
+
+Inget konto behövs. Inställningar sparas i `%LOCALAPPDATA%\Horizon Standard\val.json`. Horizon söker dagligen efter nya stabila versioner på GitHub. Du kan stänga av kontrollen och väljer själv när du vill ladda ner och installera. Frivilligt väder skickar ort för sökning och koordinater för prognosen till [Open-Meteo](https://open-meteo.com/) med ortsdata från GeoNames.
+
+Installationsfilen är osignerad. Jämför resultatet från `Get-FileHash .\Horizon-Standard-Setup.exe` med SHA-256-filen på versionssidan.
+
+[Manual](Manual.sv.txt) · [Rapportera fel](https://github.com/nlagstrom/Horizon-Standard/issues/new?template=bug_report.yml) · [Föreslå en funktion](https://github.com/nlagstrom/Horizon-Standard/issues/new?template=feature_request.yml)
+
+## Bygge
+
+Använd Rust stable x86_64-pc-windows-gnu, w64devkit med windres och NSIS 3.13 med svenska språkfiler. Cargo.lock låser Rust-beroenden. Kör i PowerShell i källkodsmappen med verktygen tillgängliga i PATH.
+
+    $env:RUSTFLAGS = "-C link-self-contained=yes --remap-path-prefix=$HOME=USER"
+    cargo build --release --locked
+    $bin = (Resolve-Path target/release/horizon-standard.exe).Path
+    New-Item -ItemType Directory -Force ../outputs | Out-Null
+    $guard = (Resolve-Path target/release/horizon-standard-guard.exe).Path
+    makensis /INPUTCHARSET UTF8 "/DBIN=$bin" "/DGUARD=$guard" setup.nsi
+
+Om CARGO_TARGET_DIR anges, ersätt target med den sökvägen. Vid mellanslag i lokala sökvägar kan Cargo-flaggor i stället anges via CARGO_ENCODED_RUSTFLAGS. Kontrollera personliga sökvägar efter varje nytt bygge.
+
+## Test
+
+Starta programmet med --check i en skrivbar arbetsmapp och invänta avslut. Kontrollera exitkod 0 och diagnostic.txt. Lägg till --weather-test för att även testa uppslagning av Berlin via Open-Meteo. --render skapar BMP-bilder för lokal kontroll. Diagnostik och bilder ska inte distribueras.

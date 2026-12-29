@@ -1,0 +1,19 @@
+name: Feature request / Förslag
+description: Suggest an improvement to Horizon Standard.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or svenska. Public issue — remove personal details, secrets and private window titles.
+        Ärendet är offentligt. Ta bort personuppgifter, hemligheter och privata fönstertitlar.
+  - type: textarea
+    attributes:
+      label: What do you want to do? / Vad vill du göra?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Suggested solution / Föreslagen lösning
+  - type: input
+    attributes:
+      label: Horizon version, Windows version, display scale / Versioner och skärmskalning

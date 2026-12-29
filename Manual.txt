@@ -1,39 +1,32 @@
-HORIZON STANDARD   /   Windows 11 x64
+HORIZON STANDARD 0.4.0   /   Windows 11 x64
 
-Starta Horizon Standard från Start eller skrivbordet. Fältet visas på huvudskärmen. Horizon döljer Windows aktivitetsfält och Start-knappen på huvudskärmen medan programmet körs. Tryck på Windows-tangenten för att öppna Start. För musen till mitten av nederkanten för att visa Horizon. Om du väljer placering upptill använder du överkanten. Fältet göms efter 1,4 sekunder när du lämnar det och samtliga paneler är stängda.
+Getting started
+Close Horizon Standard before installing an update. Run Horizon-Standard-Setup.exe and select your preferred installer language. Startup at sign-in is selected by default. Change it by running setup again.
 
-Visa Windows aktivitetsfält
-Välj kugghjulet och Visa Windows aktivitetsfält eller tryck Ctrl+Alt+F11. Nästa start använder ersättningsläget igen. Starta HorizonStandard.exe med --try för testläge.
+Move the pointer to the center of the bottom edge of your main screen to show Horizon. If you selected top placement, use the top edge. The bar disappears 1.4 seconds after you move away and close all panels. Right-click for settings. Close a panel with Esc, × or a click outside it. Middle-click to shrink the bar and click the mini bar to expand it.
 
-När Horizon avslutas eller kraschar visar en separat process Windows-fältet igen om Horizon dolde det. Vid låsning kan det ta några sekunder. Om båda programmen avbryts samtidigt, tryck på Windows-tangenten och sök efter Horizon Standard – återställ Windows aktivitetsfält.
+Windows taskbar
+Horizon hides the taskbar and Start button on your primary screen. Press the Windows key to open Start. Press Ctrl+Alt+F11 or choose Show Windows taskbar in Settings to switch back. Normal launches use replacement mode. Run HorizonStandard.exe --try to test alongside the Windows taskbar.
 
-Klicka för att öppna en panel. Stäng den med Esc eller krysset. Högerklicka för inställningar. Minimera med musens mittknapp. Klicka på minifältet för att öppna det igen.
+A separate process restores the Windows taskbar when Horizon exits or stops responding. Allow a few seconds. If both processes stop at once, press the Windows key and search for Horizon Standard – Restore Windows taskbar (or återställ Windows aktivitetsfält for Swedish installations).
 
-Start och favoriter
-Klicka på förstoringsglaset, skriv namnet på ett program och tryck på Enter. Sökningen visar genvägar från Start-menyn samt några Windows-verktyg. Stjärnan fäster ett program. Spara högst åtta favoriter. Ta bort dem med × i Favoriter. Genvägarna uppdateras när programmet startas om.
+Apps and windows
+Click Search and type a program name. Press Enter to open it. Click the star to pin up to eight apps. Use × in Favorites to unpin. New shortcuts appear after restarting Horizon. Click the overlapping squares to list windows. Hover for previews and scroll to see more. Select the previously active window to minimize it. Protected or minimized windows may not offer previews.
 
-Fönster
-Välj de överlappande rutorna och för musen över en rad för att se en förhandsvisning. Välj det aktiva fönstret igen för att minimera det. Rulla listan med mushjulet. Vissa skyddade och minimerade fönster kan sakna bild.
+Performance and media
+CPU and RAM show system usage. Disk readings cover C. Network rates cover physical adapters. GPU shows the busiest engine reported by Windows. A dash means no reading. Click the speaker to access media controls, volume and Windows shortcuts.
 
-Dator och grafik
-Horizon mäter CPU, RAM, lagring på C och nätverkstrafik på fysiska nätverkskort. GPU visar den mest belastade grafikmotorn enligt Windows prestandaräknare. Ett streck betyder att värdet saknas eller drivrutinen saknar stöd.
+Calendar and weather
+Click the time and enter a city. Press Enter or Get weather. The city is sent to Open-Meteo for geocoding and its coordinates are used to fetch the forecast every 20 minutes. Check the country code. Choose Turn off to remove the city. Weather data by Open-Meteo and location data by GeoNames.
 
-Media
-Välj högtalaren för att styra Windows mediesession, klicka på ljudnivån för att stänga av eller slå på ljud och välj volym med reglaget. Snabbval öppnar Windows-inställningar.
+Settings
+Auto selects Swedish on Swedish Windows installations and English elsewhere. Choose English or Svenska to override it. Adjust the bar height from 20 to 72 px independently of its width. Use − and + in Open windows or Ctrl and the mouse wheel over a panel to adjust the seven panels together from 60 to 100%. Start and the toolbar keep their size. Adjust the theme, accent, glass, position, auto-hide and full-screen behavior here.
 
-Kalender och valfritt väder
-Klicka på klockan, skriv en ort och klicka på Hämta väder eller tryck Enter. Använd bara ort, ingen gatuadress. Första matchningen visas med landskod. Orten sparas lokalt och skickas till Open-Meteos ortsökning, följt av en väderförfrågan för ortens koordinater. Uppdatering vid start och var tjugonde minut. Klicka på Stäng av för att glömma orten och stoppa framtida hämtningar. Klockslaget anger senaste hämtning. Väderdata från Open-Meteo (https://open-meteo.com), CC BY 4.0, orter från GeoNames.
+Update checks
+Horizon checks GitHub for the latest stable release on startup and once a day, retrying after one hour on failure. Turn off Check for updates in Settings to disable the check. Update opens GitHub for a manual download. No automatic installation.
 
-Utseende
-Högerklicka, välj mörkt eller ljust tema, accentfärg, storlek och placering. Justera höjd och längd i pixlar med knapparna − och +. Höjden kan justeras mellan 20 och 72 px, en pixel i taget, oberoende av längden.
-
-Paneler
-Alla paneler utom Start delar samma storlek. Grundinställningen är 75 % av fältets längd. Använd − och + i Öppna fönster eller håll Ctrl och rulla mushjulet över en panel. Välj mellan 60 och 100 % i steg om fem procentenheter. Start och aktivitetsfältet behåller sina mått. Inställningarna sparas direkt. Klicka på Dölj automatiskt för att behålla fältet synligt. Spelläge försöker automatiskt dölja fältet vid helskärm på huvudskärmen.
-
-Installation och avinstallation
-Installation gäller ditt Windows-konto. Autostart är förvald. Avmarkera den vid installationen eller kör installationsfilen igen för att ändra valet. Avsluta Horizon Standard med kugghjulet före en uppdatering eller avinstallation. Avinstallera från Inställningar > Appar > Installerade appar. Dina egna val finns kvar i %LOCALAPPDATA%\Horizon Standard\val.json. Ta bort den filen för att nollställa dem.
-
-Version 0.3.3 använder ett lägre, rundat fält med svart genomskinlig bakgrund. Välj den vita färgknappen för svartvitt utseende. Stäng av Glaseffekt för en täckande bakgrund.
+Uninstall
+Quit Horizon from Settings, then use Windows Settings > Apps > Installed apps. Personal preferences remain in %LOCALAPPDATA%\Horizon Standard\val.json. Delete that file to reset them.
 
 
 

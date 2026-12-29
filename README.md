@@ -1,30 +1,41 @@
+<div align="center">
+<img src="assets/horizon.svg" width="78" alt="">
+
 # Horizon Standard
 
-Ett smalt, svenskspråkigt aktivitetsfält för Windows 11 x64, byggt i Rust. Sök program, växla mellan fönster och styr musik och ljud. Fältet visar CPU, grafik, minne och klocka. Väder är valfritt.
+English · [Svenska](README.sv.md)
 
-## Kom igång
+A compact glass taskbar for Windows 11 x64, built in Rust.
 
-1. Hämta **Horizon-Standard-Setup.exe** från [Releases](https://github.com/nlagstrom/Horizon-Standard/releases/latest). Installationsfilen är osignerad. Jämför gärna SHA-256 med kontrollsumman i releasen.
-2. Installera för ditt Windows-konto. Autostart är förvald och kan väljas bort.
-3. För musen till mitten av nederkanten för att visa fältet. Högerklicka för inställningar.
+**[Download for Windows](https://github.com/nlagstrom/Horizon-Standard/releases/latest/download/Horizon-Standard-Setup.exe)** · [18-second tour](https://github.com/nlagstrom/Horizon-Standard/releases/download/v0.4.0/Horizon-Standard-Demo.mp4) · [Release notes](https://github.com/nlagstrom/Horizon-Standard/releases/latest)
 
-**Tillbaka till Windows** — Tryck Ctrl+Alt+F11 eller avsluta Horizon. Windows-tangenten öppnar Start även när fältet är dolt. En separat process återställer aktivitetsfältet vid en krasch. Om båda processerna avslutas samtidigt kan du söka efter ”Horizon Standard – återställ Windows aktivitetsfält” i Start.
+</div>
 
-Kör `HorizonStandard.exe --try` för att prova med Windows aktivitetsfält kvar. [Manualen](Manual.txt) beskriver samtliga inställningar och avinstallation.
+![Horizon showing system performance](assets/performance.png)
 
-## Nytt i 0.3.3
+Search apps, pin favorites and switch windows with live previews. Click the clock for your calendar and weather, or check system usage without leaving your desktop. The screenshots and silent tour use sample data.
 
-- Justera fältets höjd från 20 till 72 px i steg om en pixel.
-- Ändra de sju panelernas gemensamma storlek med Ctrl och mushjulet. Startmenyn behåller sin storlek.
-- Välj det aktiva fönstret i Öppna fönster för att minimera det.
+## First launch
 
-## Integritet
+1. Close any running copy of Horizon Standard. Run the installer and select English or Swedish. Sign-in startup is optional and selected by default.
+2. Move the pointer to the center of the bottom edge. Right-click the bar for Settings. Auto uses Swedish on Swedish Windows and English elsewhere. Choose either language manually at any time.
+3. Set the bar height (20–72 px) independently of its width. Use Ctrl + mouse wheel over a panel to scale all seven panels together (60–100%). Start and the bar keep their size.
 
-Inställningar och favoriter sparas i användarens lokala Windows-profil. Om du aktiverar väder skickas orten till Open-Meteos geokodningstjänst och koordinaterna till prognostjänsten. Lämna orten tom för att avstå. Ingen separat inloggning behövs.
+**Back to Windows** — Horizon hides the primary taskbar by default. Press **Ctrl+Alt+F11** to bring it back. The Windows key still opens Start. A helper restores the taskbar if Horizon exits unexpectedly. For a side-by-side trial, launch `HorizonStandard.exe --try`.
 
-## Bygge
+![Appearance and language settings](assets/settings.png)
 
-Använd Rust stable x86_64-pc-windows-gnu, w64devkit med windres och NSIS 3.13 med svenska språkfiler. Cargo.lock låser Rust-beroenden. Kör i PowerShell i källkodsmappen med verktygen tillgängliga i PATH.
+## Privacy and updates
+
+No account required. Preferences stay in `%LOCALAPPDATA%\Horizon Standard\val.json`. Horizon checks GitHub daily for a stable release unless you disable checks. You choose when to download and install it. Optional weather sends the city for lookup and coordinates for forecasts to [Open-Meteo](https://open-meteo.com/) (location data by GeoNames).
+
+The installer is unsigned. Compare the output of `Get-FileHash .\Horizon-Standard-Setup.exe` with the SHA-256 file on the release page.
+
+[Manual](Manual.txt) · [Report a bug](https://github.com/nlagstrom/Horizon-Standard/issues/new?template=bug_report.yml) · [Suggest a feature](https://github.com/nlagstrom/Horizon-Standard/issues/new?template=feature_request.yml)
+
+## Build from source
+
+Use stable Rust for x86_64-pc-windows-gnu, w64devkit with windres and NSIS 3.13 with both languages on PATH. Run in PowerShell.
 
     $env:RUSTFLAGS = "-C link-self-contained=yes --remap-path-prefix=$HOME=USER"
     cargo build --release --locked
@@ -33,12 +44,4 @@ Använd Rust stable x86_64-pc-windows-gnu, w64devkit med windres och NSIS 3.13 m
     $guard = (Resolve-Path target/release/horizon-standard-guard.exe).Path
     makensis /INPUTCHARSET UTF8 "/DBIN=$bin" "/DGUARD=$guard" setup.nsi
 
-Om CARGO_TARGET_DIR anges, ersätt target med den sökvägen. Vid mellanslag i lokala sökvägar kan Cargo-flaggor i stället anges via CARGO_ENCODED_RUSTFLAGS. Kontrollera personliga sökvägar efter varje nytt bygge.
-
-## Test
-
-Starta programmet med --check i en skrivbar arbetsmapp och invänta avslut. Kontrollera exitkod 0 och diagnostic.txt. Lägg till --weather-test för att även testa uppslagning av Berlin via Open-Meteo. --render skapar BMP-bilder för lokal kontroll. Diagnostik och bilder ska inte distribueras.
-
-## Innehåll
-
-Installationspaketet består av programfilen, återställningsprocessen horizon-standard-guard.exe, manual, licenstexter och avinstalleraren som skapas av NSIS. Det använder användarens egen lokala Windows-profil och har ingen automatisk uppdateringstjänst. Startmeny, aktiva fönster, favoriter och enhetsvärden hämtas på den dator som kör programmet. Väder är frivilligt. Den här versionen har inga förinställda konton eller orter.
+Adjust target paths if CARGO_TARGET_DIR is set. Run `cargo test --release --locked` and launch the app with `--check` in a writable directory. Wait for exit code 0 and inspect diagnostic.txt. Add `--weather-test` to test a Berlin lookup. Keep diagnostics and local renders private.

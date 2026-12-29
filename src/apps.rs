@@ -13,7 +13,11 @@ pub fn open(target: &str) {
         {
             MessageBoxW(
                 null_mut(),
-                wide("Windows kunde inte öppna genvägen.").as_ptr(),
+                wide(tr(
+                    "Windows kunde inte öppna genvägen.",
+                    "Windows could not open this shortcut.",
+                ))
+                .as_ptr(),
                 wide("Horizon").as_ptr(),
                 MB_OK | MB_ICONWARNING,
             );
@@ -109,11 +113,23 @@ pub fn menu() -> Vec<(String, String)> {
     v.sort_by_key(|x| x.0.to_lowercase());
     v.dedup_by(|a, b| a.0 == b.0);
     for (name, target) in [
-        ("Utforskaren", r"C:\Windows\explorer.exe"),
-        ("Inställningar", "ms-settings:"),
-        ("Aktivitetshanteraren", r"C:\Windows\System32\Taskmgr.exe"),
-        ("Kalkylatorn", r"C:\Windows\System32\calc.exe"),
-        ("Anteckningar", r"C:\Windows\System32\notepad.exe"),
+        (
+            tr("Utforskaren", "File Explorer"),
+            r"C:\Windows\explorer.exe",
+        ),
+        (tr("Inställningar", "Settings"), "ms-settings:"),
+        (
+            tr("Aktivitetshanteraren", "Task Manager"),
+            r"C:\Windows\System32\Taskmgr.exe",
+        ),
+        (
+            tr("Kalkylatorn", "Calculator"),
+            r"C:\Windows\System32\calc.exe",
+        ),
+        (
+            tr("Anteckningar", "Notepad"),
+            r"C:\Windows\System32\notepad.exe",
+        ),
     ] {
         v.insert(0, (name.into(), target.into()))
     }

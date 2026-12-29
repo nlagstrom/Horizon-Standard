@@ -14,8 +14,11 @@ use windows_sys::Win32::{
     System::LibraryLoader::GetModuleHandleW,
     UI::{HiDpi::*, Shell::*, WindowsAndMessaging::*},
 };
+mod language;
+use language::tr;
 mod stats;
 mod taskbar;
+mod updates;
 mod weather;
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
@@ -479,6 +482,17 @@ impl Horizon {
             }
             79 => self.resize_panel(-5),
             80 => self.resize_panel(5),
+            81..=83 => {
+                let mode = ["auto", "sv", "en"][(id - 81) as usize];
+                self.cfg["language"] = mode.into();
+                language::select(mode);
+                self.menu = apps::menu();
+            }
+            84 => {
+                self.cfg["no_updates"] = (!self.pref("no_updates")).into();
+                updates::enable(!self.pref("no_updates"));
+            }
+            85 => self.launch("https://github.com/nlagstrom/Horizon-Standard/releases/latest"),
             70 => self.cfg["light"] = (!self.pref("light")).into(),
             25 => self.launch("ms-settings:dateandtime"),
             26 => self.month = (self.month - 1).max(-120),
@@ -525,7 +539,7 @@ impl Horizon {
             }
             64 => self.launch("ms-settings:"),
             65 => unsafe { PostQuitMessage(0) },
-            66 => self.launch(file("Manual.txt").to_str().unwrap()),
+            66 => self.launch(file(tr("Manual.sv.txt", "Manual.txt")).to_str().unwrap()),
             100..=200 => {
                 let _ = self.tx.send(id);
             }
@@ -541,7 +555,8 @@ impl Horizon {
             }
             _ => {}
         }
-        if (49..=63).contains(&id) || id == 70 || (72..=76).contains(&id) {
+        if (49..=63).contains(&id) || (81..=84).contains(&id) || id == 70 || (72..=76).contains(&id)
+        {
             let _ = fs::write(file("val.json"), self.cfg.to_string());
             self.layout();
         }
@@ -651,10 +666,56 @@ unsafe fn full(h: HWND) -> bool {
         GetSystemMetrics(SM_CYSCREEN),
     )
 }
+fn demo_frames(app: &mut Horizon) {
+    app.st.cpu = 24.;
+    app.st.ram = 46.;
+    app.st.gpu = Some(12.);
+    app.st.disk = 38.;
+    app.st.free = 312 << 30;
+    app.st.rx = 48.2;
+    app.st.tx = 3.12;
+    app.st.trend = (0..60)
+        .map(|i| 12. + ((i * i + 17 * i) % 23) as f64 + if i % 13 == 0 { 35. } else { 0. })
+        .collect();
+    app.sound.lock().unwrap().volume = Some(42);
+    *app.cloud.lock().unwrap() = serde_json::json!({"name":"Stockholm, SE","query":"Stockholm","temp":18.0,"wind":3.2,"at":epoch()});
+    app.menu = [
+        "Calculator",
+        "Calendar",
+        "Camera",
+        "File Explorer",
+        "Notepad",
+        "Paint",
+        "Terminal",
+    ]
+    .iter()
+    .map(|n| (n.to_string(), n.to_string()))
+    .collect();
+    app.cfg["pins"] = serde_json::json!(["Calculator", "File Explorer", "Notepad", "Paint"]);
+    app.cfg["tone"] = 1.into();
+    for page in [0, 1, 3, 4, 5, 6, 7, 8] {
+        app.go(page);
+        app.render(Some(PathBuf::from(format!("demo{page}.bmp"))));
+    }
+}
 fn main() {
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        let diagnostic = std::env::args().any(|a| a == "--check");
+        let demo = std::env::args().any(|a| a == "--demo");
+        let diagnostic = demo || std::env::args().any(|a| a == "--check");
+        let mut cfg = if demo {
+            serde_json::json!({"size":1.0,"panel_zoom":90,"city":"Stockholm"})
+        } else {
+            read_conf()
+        };
+        if diagnostic {
+            for a in std::env::args() {
+                if let Some(mode) = a.strip_prefix("--lang=") {
+                    cfg["language"] = mode.into();
+                }
+            }
+        }
+        language::select(cfg["language"].as_str().unwrap_or("auto"));
         let arg = std::env::args().nth(1).unwrap_or_default();
         if arg == "--restore" {
             taskbar::release();
@@ -673,7 +734,11 @@ fn main() {
         if !diagnostic && !taskbar::find("HorizonFloat01").is_null() {
             MessageBoxW(
                 null_mut(),
-                wide("Avsluta Horizon innan du startar Horizon Standard.").as_ptr(),
+                wide(tr(
+                    "Avsluta Horizon innan du startar Horizon Standard.",
+                    "Close Horizon before starting Horizon Standard.",
+                ))
+                .as_ptr(),
                 wide("Horizon Standard").as_ptr(),
                 MB_OK,
             );
@@ -724,8 +789,10 @@ fn main() {
         let sound = Arc::new(Mutex::new(Sound::default()));
         let output = sound.clone();
         let (tx, rx) = channel();
-        std::thread::spawn(move || stats::sound(rx, output));
-        let cfg = read_conf();
+        if !demo {
+            std::thread::spawn(move || stats::sound(rx, output));
+        }
+
         let mut app = Horizon {
             h,
             cfg,
@@ -756,6 +823,11 @@ fn main() {
             dirty: true,
             mini: false,
         };
+        if demo {
+            demo_frames(&mut app);
+            DestroyWindow(h);
+            return;
+        }
         app.st.sample();
         app.menu = apps::menu();
         if diagnostic {
@@ -898,13 +970,14 @@ fn main() {
                 )
             }
             app.go(1);
-            app.query = "Kalkylatorn".into();
+            app.query = tr("Kalkylatorn", "Calculator").into();
             report += &format!("GPU={:?}\n", app.st.gpu);
             report += &format!("Search={} Layouts=17\n", app.matches().len());
             fs::write("diagnostic.txt", report).unwrap();
             DestroyWindow(h);
             return;
         }
+        updates::start(!app.pref("no_updates"));
         if let Some(city) = app.cfg["city"].as_str() {
             let _ = app.weather_tx.send(city.to_owned());
         }

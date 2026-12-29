@@ -1,0 +1,19 @@
+name: Bug report / Felrapport
+description: Describe a problem in Horizon Standard.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or svenska. Public issue — remove personal details, secrets and private window titles.
+        Ärendet är offentligt. Ta bort personuppgifter, hemligheter och privata fönstertitlar.
+  - type: textarea
+    attributes:
+      label: Steps to reproduce / Steg för att återskapa
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Expected and actual result / Förväntat och faktiskt resultat
+  - type: input
+    attributes:
+      label: Horizon version, Windows version, display scale / Versioner och skärmskalning

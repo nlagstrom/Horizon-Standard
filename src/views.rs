@@ -24,16 +24,16 @@ fn line(c: &mut Canvas, x: i32, y: i32, w: i32, label: &str, val: &str, color: u
 }
 fn calendar(c: &mut Canvas, t: SYSTEMTIME, delta: i32) {
     let months = [
-        "Januari",
-        "Februari",
-        "Mars",
+        tr("Januari", "January"),
+        tr("Februari", "February"),
+        tr("Mars", "March"),
         "April",
-        "Maj",
-        "Juni",
-        "Juli",
-        "Augusti",
+        tr("Maj", "May"),
+        tr("Juni", "June"),
+        tr("Juli", "July"),
+        tr("Augusti", "August"),
         "September",
-        "Oktober",
+        tr("Oktober", "October"),
         "November",
         "December",
     ];
@@ -57,11 +57,19 @@ fn calendar(c: &mut Canvas, t: SYSTEMTIME, delta: i32) {
         WHITE,
     );
     c.button(26, 330, 74, 45, 33, "‹", false);
-    c.button(28, 384, 74, 86, 33, "I dag", delta == 0);
+    c.button(28, 384, 74, 86, 33, tr("I dag", "Today"), delta == 0);
     c.button(27, 479, 74, 45, 33, "›", false);
-    for (i, s) in ["Mån", "Tis", "Ons", "Tor", "Fre", "Lör", "Sön"]
-        .iter()
-        .enumerate()
+    for (i, s) in [
+        tr("Mån", "Mon"),
+        tr("Tis", "Tue"),
+        tr("Ons", "Wed"),
+        tr("Tor", "Thu"),
+        tr("Fre", "Fri"),
+        tr("Lör", "Sat"),
+        tr("Sön", "Sun"),
+    ]
+    .iter()
+    .enumerate()
     {
         c.print(
             27 + 73 * i as i32,
@@ -154,7 +162,7 @@ impl Horizon {
             return;
         }
         let audio = if sound.mute {
-            "Tyst".into()
+            tr("Tyst", "Muted").into()
         } else {
             sound.volume.map_or("–".into(), |v| format!("{v} %"))
         };
@@ -198,6 +206,9 @@ impl Horizon {
                 c.rect(x, y, w, pill, pill / 2, c.glow(id, fill));
             }
             c.hit(id, x, 0, w, bh);
+            if id == 8 && updates::available() {
+                c.rect(x + w - 11, bh / 2 - 9, 7, 7, 4, color);
+            }
             if w < 60 {
                 c.icon(x, 0, w, bh, ico, 18, WHITE);
                 continue;
@@ -221,7 +232,11 @@ impl Horizon {
                 let (_side, big, action) = if !self.pref("quiet") && !sound.title.is_empty() {
                     ("MEDIA", sound.title.clone(), 6)
                 } else {
-                    ("HORIZON", "Mina favoriter".to_owned(), 5)
+                    (
+                        "HORIZON",
+                        tr("Mina favoriter", "My favorites").to_owned(),
+                        5,
+                    )
                 };
                 c.hit(action, x, 0, w, bh);
                 for j in 0..5 {
@@ -280,22 +295,22 @@ impl Horizon {
             let titles = [
                 "",
                 "Start",
-                "Öppna fönster",
-                "Den här datorn",
-                "Grafik och minne",
-                "Favoriter",
-                "Medier & snabbval",
-                "Kalender",
-                "Inställningar",
+                tr("Öppna fönster", "Open windows"),
+                tr("Den här datorn", "This PC"),
+                tr("Grafik och minne", "Graphics & memory"),
+                tr("Favoriter", "Favorites"),
+                tr("Medier & snabbval", "Media & shortcuts"),
+                tr("Kalender", "Calendar"),
+                tr("Inställningar", "Settings"),
             ];
             c.text(26, 13, 340, titles[self.page as usize], 24, WHITE);
             for (i, s) in [
-                "Dator",
-                "Grafik",
-                "Favoriter",
+                tr("Dator", "PC"),
+                tr("Grafik", "Graphics"),
+                tr("Favoriter", "Favorites"),
                 "Media",
-                "Datum",
-                "Inställningar",
+                tr("Datum", "Date"),
+                tr("Inställningar", "Settings"),
             ]
             .iter()
             .enumerate()
@@ -321,7 +336,7 @@ impl Horizon {
                         77,
                         489,
                         if self.query.is_empty() {
-                            "Skriv för att söka bland program…"
+                            tr("Skriv för att söka bland program…", "Search apps…")
                         } else {
                             &self.query
                         },
@@ -330,7 +345,14 @@ impl Horizon {
                     );
                     let matches = self.matches();
                     if matches.is_empty() {
-                        c.text(36, 136, 450, "Inga matchande genvägar", 16, DIM)
+                        c.text(
+                            36,
+                            136,
+                            450,
+                            tr("Inga matchande genvägar", "No matching shortcuts"),
+                            16,
+                            DIM,
+                        )
                     }
                     for (j, &idx) in matches.iter().skip(self.offset).take(7).enumerate() {
                         let y = 124 + 39 * j as i32;
@@ -364,14 +386,24 @@ impl Horizon {
                         c.icon(30, y, 42, 36, "\u{e71d}", 15, color);
                         c.text(78, y + 5, 453, &self.menu[idx].0, 15, WHITE)
                     }
-                    c.text(620, 72, 320, "☆ Fäst upp till åtta favoriter", 16, WHITE);
+                    c.text(
+                        620,
+                        72,
+                        320,
+                        tr(
+                            "☆ Fäst upp till åtta favoriter",
+                            "☆ Pin up to eight favorites",
+                        ),
+                        16,
+                        WHITE,
+                    );
                     for (i, (id, name)) in [
-                        (11, "Mina favoriter"),
-                        (12, "Grafik"),
-                        (13, "Kalender"),
-                        (64, "Inställningar"),
-                        (14, "Utforskaren"),
-                        (15, "Aktivitetshanteraren"),
+                        (11, tr("Mina favoriter", "My favorites")),
+                        (12, tr("Grafik", "Graphics")),
+                        (13, tr("Kalender", "Calendar")),
+                        (64, tr("Inställningar", "Settings")),
+                        (14, tr("Utforskaren", "File Explorer")),
+                        (15, tr("Aktivitetshanteraren", "Task Manager")),
                     ]
                     .iter()
                     .enumerate()
@@ -390,14 +422,31 @@ impl Horizon {
                         620,
                         316,
                         318,
-                        &format!("{} träffar  ·  ↑  ↓  för att välja", matches.len()),
+                        &format!(
+                            "{} {}",
+                            matches.len(),
+                            tr(
+                                "träffar  ·  ↑  ↓  för att välja",
+                                "results  ·  ↑  ↓  to select"
+                            )
+                        ),
                         14,
                         DIM,
                     );
-                    c.text(620, 346, 318, "Enter öppnar   ·   Esc stänger", 14, DIM)
+                    c.text(
+                        620,
+                        346,
+                        318,
+                        tr(
+                            "Enter öppnar   ·   Esc stänger",
+                            "Enter to open   ·   Esc to close",
+                        ),
+                        14,
+                        DIM,
+                    )
                 }
                 2 => {
-                    c.button(29, 25, 70, 105, 34, "Uppdatera", false);
+                    c.button(29, 25, 70, 105, 34, tr("Uppdatera", "Refresh"), false);
                     c.button(30, 136, 70, 38, 34, "↑", false);
                     c.button(31, 179, 70, 38, 34, "↓", false);
                     c.button(79, 224, 70, 36, 34, "−", false);
@@ -443,7 +492,7 @@ impl Horizon {
                             185,
                             550,
                             64,
-                            "Klicka för att visa fönstret",
+                            tr("Klicka för att visa fönstret", "Click to show this window"),
                             16,
                             DIM,
                             false,
@@ -460,15 +509,22 @@ impl Horizon {
                             },
                         ))
                     } else {
-                        c.text(406, 194, 492, "Inga fönster att visa", 18, DIM)
+                        c.text(
+                            406,
+                            194,
+                            492,
+                            tr("Inga fönster att visa", "No windows to show"),
+                            18,
+                            DIM,
+                        )
                     }
                 }
                 3 => {
                     for (j, (label, n)) in [
                         ("Processor", st.cpu),
-                        ("Arbetsminne", st.ram),
-                        ("Disk C · använt", st.disk),
-                        ("Ledigt på C", st.free as f64 / 1073741824.),
+                        (tr("Arbetsminne", "Memory"), st.ram),
+                        (tr("Disk C · använt", "Disk C · used"), st.disk),
+                        (tr("Ledigt på C", "Free on C"), st.free as f64 / 1073741824.),
                     ]
                     .iter()
                     .enumerate()
@@ -486,7 +542,14 @@ impl Horizon {
                         )
                     }
                     c.rect(26, 172, 569, 218, 16, CARD);
-                    c.text(45, 187, 492, "CPU  /  senaste minuten", 17, WHITE);
+                    c.text(
+                        45,
+                        187,
+                        492,
+                        tr("CPU  /  senaste minuten", "CPU  /  last minute"),
+                        17,
+                        WHITE,
+                    );
                     for i in 0..4 {
                         c.rect(46, 233 + i * 45, 528, 1, 0, 0x383838)
                     }
@@ -494,13 +557,13 @@ impl Horizon {
                         let h = (*n * 1.35) as i32 + 2;
                         c.rect(570 - 9 * j as i32, 370 - h, 6, h, 3, color)
                     }
-                    c.text(620, 178, 320, "Nätverk", 18, WHITE);
+                    c.text(620, 178, 320, tr("Nätverk", "Network"), 18, WHITE);
                     line(
                         &mut c,
                         620,
                         224,
                         320,
-                        "Ned  ·  Mbit/s",
+                        tr("Ned  ·  Mbit/s", "Down  ·  Mbps"),
                         &format!("{:.2}", st.rx),
                         color,
                     );
@@ -509,12 +572,20 @@ impl Horizon {
                         620,
                         260,
                         320,
-                        "Upp  ·  Mbit/s",
+                        tr("Upp  ·  Mbit/s", "Up  ·  Mbps"),
                         &format!("{:.2}", st.tx),
                         color,
                     );
                     line(&mut c, 620, 296, 320, "GPU", &gpu, color);
-                    c.button(15, 620, 345, 322, 42, "Öppna Aktivitetshanteraren", false)
+                    c.button(
+                        15,
+                        620,
+                        345,
+                        322,
+                        42,
+                        tr("Öppna Aktivitetshanteraren", "Open Task Manager"),
+                        false,
+                    )
                 }
 
                 4 => {
@@ -524,7 +595,7 @@ impl Horizon {
                         26,
                         74,
                         451,
-                        "GPU · högsta motorbelastning",
+                        tr("GPU · högsta motorbelastning", "GPU · busiest engine"),
                         &gpu,
                         color,
                     );
@@ -534,13 +605,16 @@ impl Horizon {
                         490,
                         74,
                         456,
-                        "Arbetsminne",
+                        tr("Arbetsminne", "Memory"),
                         &format!("{:.0} %", st.ram),
                         WHITE,
                     );
-                    for (i, (v, name)) in [(st.gpu, "Grafik"), (Some(st.ram), "Minne")]
-                        .iter()
-                        .enumerate()
+                    for (i, (v, name)) in [
+                        (st.gpu, tr("Grafik", "Graphics")),
+                        (Some(st.ram), tr("Minne", "Memory")),
+                    ]
+                    .iter()
+                    .enumerate()
                     {
                         let y = 186 + 67 * i as i32;
                         c.text(
@@ -548,7 +622,7 @@ impl Horizon {
                             y,
                             510,
                             if v.is_none() {
-                                "Grafikdata saknas från drivrutinen"
+                                tr("Grafikdata saknas från drivrutinen", "GPU data unavailable")
                             } else {
                                 name
                             },
@@ -565,8 +639,24 @@ impl Horizon {
                             color,
                         )
                     }
-                    c.button(15, 26, 337, 450, 50, "Aktivitetshanteraren", true);
-                    c.button(18, 490, 337, 457, 50, "Bildskärmsinställningar", false)
+                    c.button(
+                        15,
+                        26,
+                        337,
+                        450,
+                        50,
+                        tr("Aktivitetshanteraren", "Task Manager"),
+                        true,
+                    );
+                    c.button(
+                        18,
+                        490,
+                        337,
+                        457,
+                        50,
+                        tr("Bildskärmsinställningar", "Display settings"),
+                        false,
+                    )
                 }
                 5 => {
                     let pins = self.pins();
@@ -574,13 +664,26 @@ impl Horizon {
                         26,
                         71,
                         658,
-                        "Fäst program med stjärnan i Start. Klicka på × för att lossa.",
+                        tr(
+                            "Fäst program med stjärnan i Start. Klicka på × för att lossa.",
+                            "Use the star in Start to pin apps. Click × to unpin.",
+                        ),
                         15,
                         DIM,
                     );
-                    c.button(1, 749, 66, 196, 40, "Sök program", true);
+                    c.button(1, 749, 66, 196, 40, tr("Sök program", "Search apps"), true);
                     if pins.is_empty() {
-                        c.text(26, 150, 850, "Här visas dina favoritprogram", 22, WHITE)
+                        c.text(
+                            26,
+                            150,
+                            850,
+                            tr(
+                                "Här visas dina favoritprogram",
+                                "Your favorites will appear here",
+                            ),
+                            22,
+                            WHITE,
+                        )
                     }
                     for (i, path) in pins.iter().enumerate() {
                         let x = 26 + 469 * (i % 2) as i32;
@@ -588,7 +691,14 @@ impl Horizon {
                         if let Some(idx) = self.menu.iter().position(|v| &v.1 == path) {
                             c.button(2000 + idx as i32, x, y, 392, 55, &self.menu[idx].0, false)
                         } else {
-                            c.text(x, y + 15, 390, "Genväg saknas", 15, DIM)
+                            c.text(
+                                x,
+                                y + 15,
+                                390,
+                                tr("Genväg saknas", "Shortcut missing"),
+                                15,
+                                DIM,
+                            )
                         }
                         c.button(310 + i as i32, x + 400, y, 51, 55, "×", false)
                     }
@@ -601,7 +711,7 @@ impl Horizon {
                         151,
                         380,
                         if sound.title.is_empty() {
-                            "Ingen aktiv mediesession"
+                            tr("Ingen aktiv mediesession", "No active media session")
                         } else {
                             &sound.title
                         },
@@ -623,16 +733,23 @@ impl Horizon {
                     for i in 0..=100 {
                         c.hit(100 + i, 149 + i * 281 / 100, 307, 4, 50)
                     }
-                    c.text(483, 77, 440, "Snabbval i Windows", 18, WHITE);
+                    c.text(
+                        483,
+                        77,
+                        440,
+                        tr("Snabbval i Windows", "Windows shortcuts"),
+                        18,
+                        WHITE,
+                    );
                     for (i, (id, n)) in [
                         (16, "Wi-Fi"),
                         (17, "Bluetooth"),
-                        (18, "Bildskärm"),
-                        (20, "Nattläge"),
-                        (19, "Ljudenheter"),
-                        (23, "Volymmixer"),
-                        (21, "Strömläge"),
-                        (22, "Aviseringar"),
+                        (18, tr("Bildskärm", "Display")),
+                        (20, tr("Nattläge", "Night light")),
+                        (19, tr("Ljudenheter", "Audio devices")),
+                        (23, tr("Volymmixer", "Volume mixer")),
+                        (21, tr("Strömläge", "Power mode")),
+                        (22, tr("Aviseringar", "Notifications")),
                     ]
                     .iter()
                     .enumerate()
@@ -652,11 +769,11 @@ impl Horizon {
                     calendar(&mut c, t, self.month);
                     c.rect(558, 70, 391, 324, 18, CARD);
                     let name = d["name"].as_str().unwrap_or(if city.is_empty() {
-                        "Välj väderort"
+                        tr("Välj väderort", "Choose a city")
                     } else if d["failed"] == true {
-                        "Kunde inte hämta vädret"
+                        tr("Kunde inte hämta vädret", "Could not load weather")
                     } else {
-                        "Hämtar väder…"
+                        tr("Hämtar väder…", "Loading weather…")
                     });
                     c.text(577, 88, 351, name, 19, WHITE);
                     c.text(
@@ -664,8 +781,9 @@ impl Horizon {
                         126,
                         351,
                         &format!(
-                            "{}   ·   Vind {}   ·   {}",
+                            "{}   ·   {} {}   ·   {}",
                             weather,
+                            tr("Vind", "Wind"),
                             val(&d["wind"], " m/s"),
                             local_time(d["at"].as_i64().unwrap_or_default())
                         ),
@@ -678,36 +796,78 @@ impl Horizon {
                         181,
                         326,
                         if self.query.is_empty() {
-                            "Skriv ort här…"
+                            tr("Skriv ort här…", "Enter a city…")
                         } else {
                             &self.query
                         },
                         16,
                         WHITE,
                     );
-                    c.button(32, 576, 231, 173, 41, "Hämta väder", true);
-                    c.button(33, 758, 231, 172, 41, "Stäng av", false);
+                    c.button(
+                        32,
+                        576,
+                        231,
+                        173,
+                        41,
+                        tr("Hämta väder", "Get weather"),
+                        true,
+                    );
+                    c.button(33, 758, 231, 172, 41, tr("Stäng av", "Turn off"), false);
                     c.text(
                         577,
                         286,
                         355,
-                        "Orten skickas till Open-Meteo vid hämtning.",
+                        tr(
+                            "Orten skickas till Open-Meteo vid hämtning.",
+                            "Your city is sent to Open-Meteo on request.",
+                        ),
                         14,
                         DIM,
                     );
                     c.button(24, 576, 330, 174, 42, "Open-Meteo ↗", false);
-                    c.button(25, 758, 330, 170, 42, "Datum och tid", false)
+                    c.button(
+                        25,
+                        758,
+                        330,
+                        170,
+                        42,
+                        tr("Datum och tid", "Date and time"),
+                        false,
+                    )
                 }
                 8 => {
-                    c.text(26, 72, 435, "Utseende", 19, WHITE);
+                    let mode = self.cfg["language"].as_str().unwrap_or("auto");
+                    for (n, (key, label)) in
+                        [("auto", "Auto"), ("sv", "Svenska"), ("en", "English")]
+                            .iter()
+                            .enumerate()
+                    {
+                        c.button(
+                            81 + n as i32,
+                            26 + 144 * n as i32,
+                            68,
+                            137,
+                            37,
+                            label,
+                            mode == *key,
+                        );
+                    }
                     for (j, &co) in ACCENTS.iter().enumerate() {
                         let x = 26 + j as i32 * 72;
                         c.button(49 + j as i32, x, 116, 65, 47, "", co == color);
                         c.rect(x + 20, 128, 24, 24, 12, co)
                     }
                     for (x, id, label) in [
-                        (26, 73, format!("Höjd {} px", self.bar_px())),
-                        (245, 75, format!("Längd {} px", self.width)),
+                        (
+                            26,
+                            73,
+                            format!("{} {} px", tr("Höjd", "Height"), self.bar_px()),
+                        ),
+                        (
+                            245,
+                            75,
+                            format!("{} {} px", tr("Längd", "Width"), self.width),
+                        ),
                     ] {
                         c.button(id, x, 178, 38, 42, "−", false);
                         c.print(x + 38, 178, 130, 42, &label, 15, WHITE, true, true, false);
@@ -720,9 +880,9 @@ impl Horizon {
                         235,
                         42,
                         if self.top() {
-                            "Placering  ·  Överkant"
+                            tr("Placering  ·  Överkant", "Position  ·  Top")
                         } else {
-                            "Placering  ·  Underkant"
+                            tr("Placering  ·  Underkant", "Position  ·  Bottom")
                         },
                         false,
                     );
@@ -733,13 +893,21 @@ impl Horizon {
                         181,
                         42,
                         if self.pref("light") {
-                            "Ljust tema"
+                            tr("Ljust tema", "Light theme")
                         } else {
-                            "Mörkt tema"
+                            tr("Mörkt tema", "Dark theme")
                         },
                         true,
                     );
-                    c.button(63, 26, 288, 191, 42, "Återställ val", false);
+                    c.button(
+                        63,
+                        26,
+                        288,
+                        191,
+                        42,
+                        tr("Återställ val", "Reset appearance"),
+                        false,
+                    );
                     c.button(
                         72,
                         226,
@@ -747,17 +915,20 @@ impl Horizon {
                         225,
                         42,
                         if self.pref("pinned") {
-                            "Dölj automatiskt · Av"
+                            tr("Dölj automatiskt · Av", "Auto-hide · Off")
                         } else {
-                            "Dölj automatiskt · På"
+                            tr("Dölj automatiskt · På", "Auto-hide · On")
                         },
                         !self.pref("pinned"),
                     );
                     for (j, (label, k)) in [
-                        ("Glaseffekt", "solid"),
-                        ("Animationer", "still"),
-                        ("Musik i mitten", "quiet"),
-                        ("Spelläge vid helskärm", "no_game"),
+                        (tr("Glaseffekt", "Glass effect"), "solid"),
+                        (tr("Animationer", "Animations"), "still"),
+                        (tr("Musik i mitten", "Show music in center"), "quiet"),
+                        (
+                            tr("Spelläge vid helskärm", "Hide in full screen"),
+                            "no_game",
+                        ),
                     ]
                     .iter()
                     .enumerate()
@@ -766,31 +937,72 @@ impl Horizon {
                         c.button(
                             59 + j as i32,
                             484,
-                            77 + j as i32 * 53,
+                            68 + j as i32 * 44,
                             462,
-                            45,
-                            &format!("{label}    ·    {}", if active { "På" } else { "Av" }),
+                            38,
+                            &format!(
+                                "{label}    ·    {}",
+                                if active {
+                                    tr("På", "On")
+                                } else {
+                                    tr("Av", "Off")
+                                }
+                            ),
                             active,
                         )
                     }
                     c.button(
                         71,
                         484,
-                        289,
+                        244,
                         462,
-                        43,
+                        38,
                         if self.replacing {
-                            "Visa Windows aktivitetsfält"
+                            tr("Visa Windows aktivitetsfält", "Show Windows taskbar")
                         } else {
-                            "Ersätt Windows aktivitetsfält"
+                            tr("Ersätt Windows aktivitetsfält", "Replace Windows taskbar")
                         },
                         self.replacing,
                     );
 
-                    c.button(67, 26, 350, 137, 43, "Minimera", true);
+                    c.button(
+                        84,
+                        484,
+                        289,
+                        462,
+                        43,
+                        if self.pref("no_updates") {
+                            tr("Versionskontroll · Av", "Check for updates · Off")
+                        } else {
+                            tr("Versionskontroll · På", "Check for updates · On")
+                        },
+                        !self.pref("no_updates"),
+                    );
+                    c.button(67, 26, 350, 137, 43, tr("Minimera", "Minimize"), true);
                     c.button(66, 171, 350, 146, 43, "Manual", false);
-                    c.button(64, 330, 350, 300, 43, "Windows-inställningar", false);
-                    c.button(65, 645, 350, 301, 43, "Avsluta Horizon", false)
+                    c.button(64, 330, 350, 112, 43, "Windows", false);
+                    c.button(
+                        85,
+                        451,
+                        350,
+                        179,
+                        43,
+                        if updates::available() {
+                            tr("Ny version ↗", "Update ↗")
+                        } else {
+                            "GitHub ↗"
+                        },
+                        updates::available(),
+                    );
+                    c.button(
+                        65,
+                        645,
+                        350,
+                        301,
+                        43,
+                        tr("Avsluta Horizon", "Quit Horizon"),
+                        false,
+                    )
                 }
                 _ => {}
             }
