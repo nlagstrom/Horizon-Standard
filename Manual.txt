@@ -1,4 +1,4 @@
-HORIZON STANDARD 0.4.1   /   Windows 11 x64
+HORIZON STANDARD 0.5.0   /   Windows 11 x64
 
 Select Offline during setup to disable update checks and clear weather on the next launch. See PRIVACY.md.
 
@@ -29,6 +29,15 @@ Horizon checks GitHub for the latest stable release on startup and once a day, r
 
 Uninstall
 Quit Horizon from Settings, then use Windows Settings > Apps > Installed apps. Personal preferences remain in %LOCALAPPDATA%\Horizon Standard\val.json. Delete that file to reset them.
+
+Modules
+Right-click and choose Modules. Toggle PC, servers, weather and date, audio, favorites and shortcuts separately. Start, open windows and Settings are always available. To bind Telegram, email or IRC, choose a Start menu app. Type to filter and scroll for more. Click its icon to launch. Horizon tries to toggle a matching window by title. No account integration or unread counters are included.
+
+Shortcuts
+Choose Edit. Type Grafana https://grafana.example.org and press Enter. Store up to five links with one-word names up to 18 characters. Use HTTPS without passwords, query parameters or secrets. Remove a link with ×.
+
+Servers
+Choose Manage and open Server guide. Read Servers.txt before adding an SSH alias. Offline installation also pauses server monitoring. Enable it again in Modules.
 
 
 

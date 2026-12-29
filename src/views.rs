@@ -116,7 +116,7 @@ impl Horizon {
     pub fn render(&mut self, save: Option<PathBuf>) {
         let data = self.cloud.lock().unwrap().clone();
         let city = self.cfg["city"].as_str().unwrap_or("");
-        let d = if city.is_empty() || data["query"] != city {
+        let d = if !self.enabled(2) || city.is_empty() || data["query"] != city {
             Value::Null
         } else {
             data
@@ -144,7 +144,9 @@ impl Horizon {
             c.hit(68, 0, 0, 212, 40);
             c.icon(2, 0, 41, 40, "\u{e70e}", 16, color);
             c.text(45, 7, 70, &time, 17, WHITE);
-            c.text(112, 8, 98, &format!("CPU {:.0} %", st.cpu), 15, color);
+            if self.enabled(0) {
+                c.text(112, 8, 98, &format!("CPU {:.0} %", st.cpu), 15, color);
+            }
             let mut c = if scale == 2 { c.half() } else { c };
             if self.pref("light") {
                 c.light()
@@ -180,18 +182,48 @@ impl Horizon {
             }
         }
         let bh = self.bar_height();
-        for (id, x, w, ico, caption) in [
-            (1, 10, 49, "\u{e721}", ""),
-            (2, 64, 49, "\u{e7c4}", ""),
-            (3, 118, 116, "\u{e9d9}", "CPU"),
-            (4, 240, 120, "\u{e753}", "GPU"),
-            (5, 366, 187, "\u{e706}", "FAVORITER"),
-            (10, 559, 117, "\u{e950}", "RAM"),
-            (6, 682, 83, "\u{e767}", "LJUD"),
-            (7, 771, 139, "\u{e787}", ""),
-            (8, 916, 49, "\u{e713}", ""),
-        ] {
-            let active = id == self.page;
+        let mut items = vec![(1, 49, "\u{e721}", ""), (2, 49, "\u{e7c4}", "")];
+        if self.enabled(0) {
+            items.extend([(3, 116, "\u{e9d9}", "CPU"), (4, 120, "\u{e753}", "GPU")]);
+        }
+        if self.enabled(1) {
+            items.push((411, 120, "\u{e753}", "VPS"));
+        }
+        if self.enabled(8) {
+            items.push((5, 187, "\u{e706}", ""));
+        }
+        if self.enabled(0) {
+            items.push((10, 117, "\u{e950}", "RAM"));
+        }
+        if self.enabled(3) {
+            items.push((6, 83, "\u{e767}", ""));
+        }
+        if self.enabled(2) {
+            items.push((7, 139, "\u{e787}", ""));
+        }
+        for (i, icon) in ["\u{e724}", "\u{e715}", "\u{e8bd}", "\u{e71b}"]
+            .iter()
+            .enumerate()
+        {
+            if self.enabled(4 + i) {
+                items.push((if i == 3 { 417 } else { 440 + i as i32 }, 49, *icon, ""));
+            }
+        }
+        items.push((8, 49, "\u{e713}", ""));
+        let gap = 5;
+        let available = W - 20 - gap * (items.len() as i32 - 1);
+        let fixed = items.iter().filter(|v| v.1 < 60).count() as i32 * 49;
+        let flex = items.iter().map(|v| v.1).sum::<i32>() - fixed;
+        let ratio = ((available - fixed) as f64 / flex.max(1) as f64).min(1.25);
+        let width = |w: i32| if w < 60 { w } else { (w as f64 * ratio) as i32 };
+        let mut next = 10 + (available - items.iter().map(|v| width(v.1)).sum::<i32>()) / 2;
+        for (id, nominal, ico, caption) in items {
+            let w = width(nominal);
+            let x = next;
+            next += w + gap;
+            let active = (id != 10 && id == self.page)
+                || (id == 411 && self.page == 10)
+                || (id == 417 && self.page == 13);
             let fill = if active {
                 mix(CARD, color, 18)
             } else if id == 5 {
@@ -209,7 +241,58 @@ impl Horizon {
             if id == 8 && updates::available() {
                 c.rect(x + w - 11, bh / 2 - 9, 7, 7, 4, color);
             }
-            if w < 60 {
+            if id == 411 {
+                let hosts = self.hosts();
+                let host = hosts
+                    .get(self.hub.selected)
+                    .map(String::as_str)
+                    .unwrap_or("");
+                let status = self.hub.status(host);
+                let bad = status.error.is_some()
+                    || status.data["prometheus"] == false
+                    || status.data["alerts"]
+                        .as_array()
+                        .is_some_and(|a| !a.is_empty())
+                    || status.data["checks"]
+                        .as_array()
+                        .is_some_and(|a| a.iter().any(|v| v["ok"] == false));
+                let cpu = if status.healthy() {
+                    status.data["cpu"]
+                        .as_f64()
+                        .map(|v| format!("{v:.0}%"))
+                        .unwrap_or("–".into())
+                } else if bad {
+                    "!".into()
+                } else {
+                    "–".into()
+                };
+                c.print(
+                    x,
+                    0,
+                    w,
+                    bh,
+                    &format!("VPS {cpu}"),
+                    14,
+                    if bad { AMBER } else { color },
+                    true,
+                    true,
+                    false,
+                );
+                continue;
+            }
+            if id == 6 && w < 83 {
+                c.icon(
+                    x,
+                    0,
+                    w,
+                    bh,
+                    if sound.mute { "\u{e74f}" } else { ico },
+                    18,
+                    fg,
+                );
+                continue;
+            }
+            if nominal < 60 {
                 c.icon(x, 0, w, bh, ico, 18, WHITE);
                 continue;
             }
@@ -219,7 +302,17 @@ impl Horizon {
                     0,
                     w,
                     bh,
-                    &format!("{}  ·  {}", time, weather),
+                    &if w < 122 {
+                        format!(
+                            "{time}  {}",
+                            d["temp"]
+                                .as_f64()
+                                .map(|t| format!("{t:.0}°"))
+                                .unwrap_or_default()
+                        )
+                    } else {
+                        format!("{time}  ·  {weather}")
+                    },
                     15,
                     WHITE,
                     true,
@@ -229,16 +322,32 @@ impl Horizon {
                 continue;
             }
             if id == 5 {
-                let (_side, big, action) = if !self.pref("quiet") && !sound.title.is_empty() {
-                    ("MEDIA", sound.title.clone(), 6)
-                } else {
-                    (
-                        "HORIZON",
-                        tr("Mina favoriter", "My favorites").to_owned(),
-                        5,
-                    )
-                };
+                let (_side, big, action) =
+                    if self.enabled(3) && !self.pref("quiet") && !sound.title.is_empty() {
+                        ("MEDIA", sound.title.clone(), 6)
+                    } else {
+                        (
+                            "HORIZON",
+                            tr("Mina favoriter", "My favorites").to_owned(),
+                            5,
+                        )
+                    };
                 c.hit(action, x, 0, w, bh);
+                if w < 177 && action == 5 {
+                    c.print(
+                        x,
+                        0,
+                        w,
+                        bh,
+                        tr("★ Favoriter", "★ Favorites"),
+                        14,
+                        WHITE,
+                        true,
+                        true,
+                        false,
+                    );
+                    continue;
+                }
                 for j in 0..5 {
                     let a = [4, 10, 17, 12, 6][j].min(bh - 2);
                     c.rect(
@@ -247,7 +356,7 @@ impl Horizon {
                         3,
                         a,
                         2,
-                        if action == 4 { AMBER } else { fg },
+                        if action == 6 { AMBER } else { fg },
                     )
                 }
                 c.print(x + 48, 0, w - 53, bh, &big, 15, WHITE, true, false, false);
@@ -272,7 +381,11 @@ impl Horizon {
                 18,
                 fg,
             );
-            let label = if id == 6 { v } else { format!("{caption} {v}") };
+            let label = if id == 6 || w < 93 {
+                v
+            } else {
+                format!("{caption} {v}")
+            };
             c.print(x + 33, 0, w - 33, bh, &label, 13, WHITE, true, false, false)
         }
         if self.page != 0 {
@@ -302,28 +415,47 @@ impl Horizon {
                 tr("Medier & snabbval", "Media & shortcuts"),
                 tr("Kalender", "Calendar"),
                 tr("Inställningar", "Settings"),
+                tr("Moduler", "Modules"),
+                tr("Servrar", "Servers"),
+                tr("Ny server", "Add server"),
+                tr("Välj app", "Choose app"),
+                tr("Genvägar", "Shortcuts"),
+                tr("Ta bort", "Remove"),
             ];
             c.text(26, 13, 340, titles[self.page as usize], 24, WHITE);
-            for (i, s) in [
-                tr("Dator", "PC"),
-                tr("Grafik", "Graphics"),
-                tr("Favoriter", "Favorites"),
-                "Media",
-                tr("Datum", "Date"),
-                tr("Inställningar", "Settings"),
-            ]
-            .iter()
-            .enumerate()
-            {
-                let id = i as i32 + 3;
+            let tabs = [
+                (3, 0, tr("Dator", "PC")),
+                (4, 0, tr("Grafik", "Graphics")),
+                (411, 1, tr("Server", "Server")),
+                (5, 8, tr("Favoriter", "Favorites")),
+                (6, 3, "Media"),
+                (7, 2, tr("Datum", "Date")),
+                (410, 99, tr("Moduler", "Modules")),
+                (8, 99, tr("Inställningar", "Settings")),
+            ];
+            let tabs: Vec<_> = tabs
+                .into_iter()
+                .filter(|(_, key, _)| *key == 99 || self.enabled(*key))
+                .collect();
+            let step = (640 / tabs.len() as i32).min(108);
+            for (i, &(id, _, label)) in tabs.iter().enumerate() {
+                let active = match id {
+                    410 => self.page == 9,
+                    411 => self.page == 10,
+                    _ => id == self.page,
+                };
                 c.button(
-                    if id == self.page { 0 } else { id },
-                    261 + i as i32 * 106,
+                    if active { 0 } else { id },
+                    894 - (tabs.len() - i) as i32 * step,
                     16,
-                    101,
+                    step - 4,
                     33,
-                    s,
-                    id == self.page,
+                    if id == 8 && step < 100 {
+                        tr("Val", "Settings")
+                    } else {
+                        label
+                    },
+                    active,
                 )
             }
             c.button(9, 899, 16, 48, 33, "×", false);
@@ -1004,6 +1136,7 @@ impl Horizon {
                         false,
                     )
                 }
+                9..=14 => self.module_panel(&mut c, color),
                 _ => {}
             }
             if let Some((panel, _)) = parts {

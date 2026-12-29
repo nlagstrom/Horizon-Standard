@@ -16,6 +16,8 @@ use windows_sys::Win32::{
 };
 mod language;
 use language::tr;
+mod modules;
+mod servers;
 mod stats;
 mod taskbar;
 mod updates;
@@ -50,11 +52,17 @@ fn val(v: &Value, end: &str) -> String {
         .unwrap_or("–".into())
 }
 fn read_conf() -> Value {
-    fs::read(file("val.json"))
+    let mut cfg = fs::read(file("val.json"))
         .ok()
         .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
         .filter(|v| v.is_object())
-        .unwrap_or(serde_json::json!({}))
+        .unwrap_or(serde_json::json!({}));
+    for field in ["modules", "bindings"] {
+        if !cfg[field].is_object() {
+            cfg[field] = serde_json::json!({});
+        }
+    }
+    cfg
 }
 fn local_time(secs: i64) -> String {
     unsafe {
@@ -77,6 +85,7 @@ fn local_time(secs: i64) -> String {
     }
 }
 struct Horizon {
+    hub: servers::Hub,
     h: HWND,
     page: i32,
     cfg: Value,
@@ -358,6 +367,7 @@ impl Horizon {
         }
     }
     fn go(&mut self, n: i32) {
+        self.hub.note.clear();
         self.mini = n == 99;
         self.page = if self.mini { 0 } else { n };
         self.hover = 0;
@@ -399,13 +409,13 @@ impl Horizon {
     }
     fn scroll(&mut self, delta: i32) {
         let len = match self.page {
-            1 => self.matches().len(),
+            1 | 12 => self.matches().len(),
             2 => self.wins.len(),
             _ => return,
         };
         let count = match self.page {
             1 => 7,
-            2 => 6,
+            2 | 12 => 6,
             _ => 4,
         };
         self.offset =
@@ -420,6 +430,7 @@ impl Horizon {
     fn action(&mut self, id: i32) {
         self.dirty = true;
         match id {
+            400..=478 => self.module_action(id),
             67 => self.go(99),
             68 => self.go(0),
             1..=8 => self.go(if id == self.page { 0 } else { id }),
@@ -566,6 +577,22 @@ impl Horizon {
             self.go(0);
             return;
         }
+        if matches!(self.page, 11..=13) {
+            match k {
+                8 => {
+                    self.query.pop();
+                    self.offset = 0;
+                }
+                13 => self.action(match self.page {
+                    11 => 413,
+                    12 => 470,
+                    _ => 418,
+                }),
+                _ => {}
+            }
+            self.dirty = true;
+            return;
+        }
         if self.page == 7 {
             match k {
                 8 => {
@@ -693,7 +720,10 @@ fn demo_frames(app: &mut Horizon) {
     .collect();
     app.cfg["pins"] = serde_json::json!(["Calculator", "File Explorer", "Notepad", "Paint"]);
     app.cfg["tone"] = 1.into();
-    for page in [0, 1, 3, 4, 5, 6, 7, 8] {
+    app.cfg["servers"] = serde_json::json!(["atlas", "nova"]);
+    app.cfg["modules"] = serde_json::json!({"1":true,"4":true,"5":true,"6":true,"7":true});
+    app.hub.states.insert("atlas".into(),Arc::new(Mutex::new(servers::Status{last:epoch(),data:serde_json::json!({"cpu":12.8,"ram":42,"disk":31,"load":0.76,"uptime":1016600,"net":[5.12,1.04],"docker":[8,9],"backup":epoch()-3620,"alerts":["BackupDurationHigh"],"monitored":true,"prometheus":true,"checks":[{"name":"web.service","ok":true},{"name":"example.org","ok":true},{"name":"cache.service","ok":true}]}),..Default::default()})));
+    for page in [0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] {
         app.go(page);
         app.render(Some(PathBuf::from(format!("demo{page}.bmp"))));
     }
@@ -795,8 +825,12 @@ fn main() {
 
         let mut app = Horizon {
             h,
-            cfg,
             st: Stats::default(),
+            hub: servers::Hub {
+                selected: cfg["server_index"].as_u64().unwrap_or(0).min(5) as usize,
+                ..Default::default()
+            },
+            cfg,
             page: 0,
             cloud,
             sound,
@@ -823,6 +857,9 @@ fn main() {
             dirty: true,
             mini: false,
         };
+        if demo || app.hub.selected >= app.hosts().len() {
+            app.hub.selected = 0;
+        }
         if demo {
             demo_frames(&mut app);
             DestroyWindow(h);
@@ -875,7 +912,7 @@ fn main() {
                         None
                     },
                 );
-                assert!(app.hits.len() >= 9)
+                assert!(app.hits.len() >= 3)
             }
             app.go(99);
             app.render(None);
@@ -895,6 +932,49 @@ fn main() {
                 app.verify_corners();
             }
             report += "Corners PASS\n";
+            let original = app.cfg.clone();
+            for i in 0..=8 {
+                app.cfg["modules"][i.to_string()] = true.into();
+            }
+            for page in 9..=14 {
+                app.go(page);
+                app.render(None);
+                app.verify_corners();
+                assert!(app.hits.iter().any(|a| a.0 == 8));
+            }
+            app.cfg["servers"] = serde_json::json!([]);
+            app.go(11);
+            app.query = "demo-alias".into();
+            app.action(413);
+            assert_eq!(app.hosts(), vec!["demo-alias"]);
+            app.action(414);
+            assert!(app.hosts().is_empty());
+            app.cfg["links"] = serde_json::json!([]);
+            app.go(13);
+            app.query = "Test https://example.org".into();
+            app.action(418);
+            assert_eq!(app.links().len(), 1);
+            app.action(460);
+            assert!(app.links().is_empty());
+            for n in 0..=8 {
+                app.cfg["modules"][n.to_string()] = false.into();
+            }
+            app.go(0);
+            app.render(None);
+            assert_eq!(app.hits.len(), 3);
+            app.action(401);
+            assert!(app.enabled(1));
+            app.action(411);
+            assert_eq!(app.page, 10);
+            app.action(410);
+            app.action(430);
+            assert_eq!(app.page, 12);
+            app.action(470);
+            assert!(app.enabled(4));
+            app.action(476);
+            assert!(!app.enabled(4));
+            app.cfg = original;
+            report += "Modules and profiles PASS\n";
             for size in [0.75, 0.85, 1.35] {
                 for px in [20, 24, 29, 30, 72] {
                     app.cfg["size"] = size.into();
@@ -980,13 +1060,14 @@ fn main() {
         let offline = file("offline.once");
         if offline.exists() {
             app.cfg["no_updates"] = true.into();
+            app.cfg["modules"]["1"] = false.into();
             app.cfg["city"] = Value::Null;
             if fs::write(file("val.json"), app.cfg.to_string()).is_ok() {
                 let _ = fs::remove_file(offline);
             }
         }
         updates::start(!app.pref("no_updates"));
-        if let Some(city) = app.cfg["city"].as_str() {
+        if let Some(city) = app.cfg["city"].as_str().filter(|_| app.enabled(2)) {
             let _ = app.weather_tx.send(city.to_owned());
         }
         std::thread::spawn(move || weather::worker(weather_rx, remote));
@@ -1111,6 +1192,7 @@ fn main() {
                         if last.elapsed() >= Duration::from_secs(1) {
                             last = Instant::now();
                             app.st.sample();
+                            app.poll(false);
                             app.dirty = true;
                             let was_full = fullscreen;
                             fullscreen = !app.pref("no_game") && full(h);
@@ -1137,7 +1219,7 @@ fn main() {
                     TranslateMessage(&msg);
                 }
                 WM_CHAR => {
-                    if matches!(app.page, 1 | 7) && app.query.len() < 100 {
+                    if matches!(app.page, 1 | 7 | 11..=13) && app.query.len() < 180 {
                         if let Some(ch) =
                             char::from_u32(msg.wParam as u32).filter(|ch| !ch.is_control())
                         {

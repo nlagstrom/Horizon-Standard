@@ -14,3 +14,9 @@ Programmet kräver inget konto. Genvägar, fönstertitlar, förhandsvisningar, s
 GitHub får som standard en daglig versionsfråga. Kontrollen kan stängas av i inställningarna. Om du väljer väder får Open-Meteo ort och språk för sökning samt koordinater för prognosen ungefär var tjugonde minut. Stäng av vädret för att rensa orten. Båda tjänsterna får IP-adress och programmets klientidentifierare. Se leverantörernas policyer ovan. Länkar öppnas i din webbläsare.
 
 Från 0.4.1 kan du välja Offline vid installationen. Vid nästa vanliga start stängs båda tjänsterna av och väderorten rensas. Du kan aktivera dem separat igen.
+
+## Optional modules from 0.5.0 / Valfria moduler från 0.5.0
+
+Start shortcut paths, SSH aliases and custom URLs are stored locally in val.json. Never include secrets in URLs. Links open in the default browser on request. Enabled SSH profiles use Windows OpenSSH and its local configuration to contact the chosen servers roughly every 90 seconds. Server logs can record the account, address and connection time. Snapshots stay in app memory. No SSH key or password is stored by Horizon. Site checks run from the Linux host and send a HEAD request to the configured websites. Prometheus queries stay on the Linux host. Offline setup pauses all server profiles. Active requests may finish after a module is switched off.
+
+Genvägar, SSH-alias och länkar sparas lokalt i val.json. Skriv aldrig hemligheter i länkar. Länkar öppnas på begäran i webbläsaren. Windows OpenSSH ansluter till de valda servrarna ungefär var 90:e sekund. Konto, adress och tid kan loggas på servern. Mätvärden hålls i minnet. Horizon sparar inga SSH-nycklar eller lösenord. Webbkontroller skickar HEAD från servern till valda webbplatser. Prometheus-frågor stannar på servern. Offlinevalet pausar serverprofilerna. Pågående anrop kan avslutas efter avstängning.

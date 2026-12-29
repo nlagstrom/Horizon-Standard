@@ -1,0 +1,54 @@
+HORIZON AGENT 0.5.0  /  LINUX x86-64  /  ENGLISH & SVENSKA
+
+ENGLISH
+1. Download horizon-agent and horizon-agent.sha256 from the same GitHub release on Ubuntu 24.04 x86-64. Run the three Linux commands below. Or build from the matching source in agent/ with cargo build --release --locked and install target/release/horizon-agent.
+2. Use a separate unprivileged Linux account named horizon without sudo, Docker access or password login. It needs a working shell for the forced command. Add ONLY the dedicated public key with the restrictions below to its authorized_keys. Keep administrator access separate. Only the administrator should be able to change the executable and configuration.
+3. On Windows, add the SSH alias below. Replace the sample address with the actual address, preferably the private IP routed by your existing WireGuard tunnel. Use a dedicated key unlocked through ssh-agent when necessary. Verify the host fingerprint independently before trusting it. Check the command below returns one JSON document without prompts.
+4. Right-click Horizon > Modules > Servers > Manage > Add server. Type atlas and choose Save and connect. Add up to six aliases. Select a tab to show its CPU on the bar. Switch Servers off to pause new connections. Remove only forgets that profile. Revoke access by removing its dedicated public key on the server.
+
+SVENSKA
+1. Ladda ner horizon-agent och horizon-agent.sha256 från samma GitHub-version på Ubuntu 24.04 x86-64. Kör de tre Linux-kommandona nedan. Alternativt kan du bygga från källkoden i agent/ med cargo build --release --locked och installera target/release/horizon-agent.
+2. Använd ett separat konto horizon utan sudo, Docker-behörighet eller lösenordsinloggning. Kontot behöver ett fungerande skal för det låsta kommandot. Lägg bara till en särskild publik nyckel med begränsningarna nedan i kontots authorized_keys. Behåll separat administratörsåtkomst. Bara administratören ska kunna ändra agenten och dess konfiguration.
+3. Lägg till SSH-profilen nedan på datorn. Byt exempeladressen mot serverns adress, gärna den privata via din befintliga WireGuard-tunnel. Kontrollera serverns fingeravtryck mot en betrodd källa innan du godkänner värdnyckeln. Lås vid behov upp nyckeln i ssh-agent. Testkommandot ska ge ett enda JSON-svar utan frågor.
+4. Högerklicka på Horizon > Moduler > Servrar > Hantera > Lägg till server. Skriv atlas och välj Spara och anslut. Upp till sex alias stöds. Välj flik för att visa vald servers CPU i fältet. Stäng av Servrar för att pausa alla nya anslutningar. Ta bort glömmer endast profilen. Återkalla åtkomsten genom att ta bort den särskilda publika nyckeln på servern.
+
+Linux
+  sha256sum -c horizon-agent.sha256
+  sudo install -o root -g root -m 0755 horizon-agent /usr/local/bin/horizon-agent
+  /usr/local/bin/horizon-agent --snapshot
+
+authorized_keys (replace PUBLIC_KEY_DATA / ersätt med publik nyckeldata)
+  restrict,command="/usr/bin/timeout 18s /usr/local/bin/horizon-agent --snapshot" ssh-ed25519 PUBLIC_KEY_DATA
+
+Windows  %USERPROFILE%\.ssh\config
+  Host atlas
+      HostName 192.0.2.10
+      User horizon
+      IdentityFile ~/.ssh/horizon_ed25519
+      IdentitiesOnly yes
+      ForwardAgent no
+      ClearAllForwardings yes
+
+Windows PowerShell
+  ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes atlas /usr/local/bin/horizon-agent --snapshot
+
+OPTIONAL / VALFRITT
+/etc/horizon-agent.json  (root owned, UTF-8)
+  {
+    "interface": "eth0",
+    "services": ["ssh.service", "nginx.service"],
+    "security": ["fail2ban.service"],
+    "sites": {"Website": "https://example.org/"},
+    "prometheus": false
+  }
+
+Use only your own endpoints. Omit interface for default IPv4 route. systemctl reads up to eight services and eight security units. Inactive or unreadable security units raise an alert. HTTPS checks use curl HEAD, 2xx or 3xx, no redirects, up to three sites. Prometheus reads up to 20 firing alerts and 20 probe_success results from localhost:9090. No credentials in config. After a successful backup, let the backup job write Unix seconds to /var/lib/horizon/last-success. For optional Docker counts, run the reviewed agent/docker-counts.sh once per minute via a trusted root timer with a horizon group. The monitoring account should only read /run/horizon/docker.json. Counts expire after 180 seconds.
+
+Använd bara egna adresser. Utelämna interface för nätkortet med standardrutt för IPv4. Upp till åtta tjänster och åtta skyddstjänster kontrolleras med systemctl. Inaktiva eller oläsbara skyddstjänster ger larm. Upp till tre HTTPS-adresser kontrolleras med curl HEAD. Svar 2xx och 3xx godtas. Prometheus läser upp till 20 aktiva larm och 20 probe_success från localhost:9090. Lägg inga inloggningsuppgifter i filen. Låt backupjobbet skriva Unix-tid i sekunder till /var/lib/horizon/last-success efter lyckad backup. För Docker kan en administratör efter granskning köra agent/docker-counts.sh varje minut via en root-timer med gruppen horizon. Övervakningskontot läser bara /run/horizon/docker.json. Antalen blir ogiltiga efter 180 sekunder.
+
+One SSH login per enabled profile every 90 seconds while Horizon runs. Errors retry after 180 seconds. Keep clocks synchronized. A dash means unavailable. Existing SSH auditing will log these connections. This dashboard is not an independent alarm service.
+En SSH-inloggning per aktiv profil var 90:e sekund medan Horizon körs. Vid fel görs nytt försök efter 180 sekunder. Synkronisera klockorna. Streck betyder att värdet saknas. Inloggningarna syns i SSH-loggen. Panelen ersätter inte fristående larm.
+
+https://man.openbsd.org/sshd.8#AUTHORIZED_KEYS_FILE_FORMAT
+https://docs.docker.com/engine/install/linux-postinstall/
+https://github.com/nlagstrom/Horizon-Standard/releases

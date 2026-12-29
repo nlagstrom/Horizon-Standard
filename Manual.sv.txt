@@ -1,4 +1,4 @@
-HORIZON STANDARD   /   Windows 11 x64
+HORIZON STANDARD 0.5.0   /   Windows 11 x64
 
 Välj Offline under installationen för att stänga av versionskontrollen och rensa väderorten vid nästa start. Se PRIVACY.md.
 
@@ -35,7 +35,7 @@ Alla paneler utom Start delar samma storlek. Grundinställningen är 75 % av fä
 Installation och avinstallation
 Installation gäller ditt Windows-konto. Autostart är förvald. Avmarkera den vid installationen eller kör installationsfilen igen för att ändra valet. Avsluta Horizon Standard med kugghjulet före en uppdatering eller avinstallation. Avinstallera från Inställningar > Appar > Installerade appar. Dina egna val finns kvar i %LOCALAPPDATA%\Horizon Standard\val.json. Ta bort den filen för att nollställa dem.
 
-Version 0.4.1 använder ett lägre, rundat fält med svart genomskinlig bakgrund. Välj den vita färgknappen för svartvitt utseende. Stäng av Glaseffekt för en täckande bakgrund.
+Version 0.5.0 använder ett lägre, rundat fält med svart genomskinlig bakgrund. Välj den vita färgknappen för svartvitt utseende. Stäng av Glaseffekt för en täckande bakgrund.
 
 
 
@@ -48,3 +48,12 @@ Språk och versioner
 Öppna kugghjulet. Auto följer Windows visningsspråk och väljer svenska på svenska system, annars engelska. Du kan också välja Svenska eller English direkt.
 
 Versionskontrollen frågar GitHub efter senaste stabila version vid start och därefter en gång per dygn. Vid fel försöker den igen efter en timme. Knappen Ny version öppnar GitHub där du själv kan ladda ner installationsfilen. Stäng av kontrollen i inställningarna om du vill. Inga uppdateringar installeras automatiskt.
+
+Moduler
+Högerklicka och välj Moduler. Växla dator, server, väder och datum, ljud, favoriter och genvägar var för sig. Start, öppna fönster och inställningar finns alltid kvar. För Telegram, e-post eller IRC väljer du en app från Start. Skriv för att söka och rulla för fler. Klicka på ikonen för att öppna appen. Horizon försöker växla fönster om fönstertiteln matchar appens namn. Inga konton eller meddelanderäknare ingår.
+
+Genvägar
+Välj Redigera. Skriv t.ex. Grafana https://grafana.example.org och tryck Retur. Fem platser, högst 18 tecken i namnet. Använd HTTPS utan lösenord, frågeparametrar eller hemligheter. Ta bort med ×.
+
+Servrar
+Välj Hantera och öppna Serverguide. Läs Servers.txt innan du lägger till ett SSH-alias. Offlinevalet vid installation pausar även serverövervakning. Starta den igen i Moduler.

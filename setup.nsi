@@ -10,12 +10,12 @@ OutFile "${DIST}\Horizon-Standard-Setup.exe"
 InstallDir "$LOCALAPPDATA\Horizon Standard"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-BrandingText "Horizon Standard   /   0.4.1"
-VIProductVersion "0.4.1.0"
-VIAddVersionKey "ProductVersion" "0.4.1"
+BrandingText "Horizon Standard   /   0.5.0"
+VIProductVersion "0.5.0.0"
+VIAddVersionKey "ProductVersion" "0.5.0"
 VIAddVersionKey "ProductName" "Horizon Standard"
 VIAddVersionKey "FileDescription" "Horizon Standard for Windows 11"
-VIAddVersionKey "FileVersion" "0.4.1"
+VIAddVersionKey "FileVersion" "0.5.0"
 VIAddVersionKey "LegalCopyright" "Horizon Standard"
 !define APPKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\HorizonStandard"
 !define MUI_ABORTWARNING
@@ -34,8 +34,8 @@ VIAddVersionKey "LegalCopyright" "Horizon Standard"
 !insertmacro MUI_LANGUAGE "Swedish"
 LangString HSWelcome ${LANG_ENGLISH} "Welcome to Horizon Standard"
 LangString HSWelcome ${LANG_SWEDISH} "Välkommen till Horizon Standard"
-LangString HSIntro ${LANG_ENGLISH} "A floating Windows 11 toolbar for apps, system stats, media and weather.$\r$\n$\r$\nHorizon hides the taskbar and Start button on your primary screen. Press the Windows key to open Start. Exit Horizon to bring the taskbar back.$\r$\n$\r$\nClose Horizon Standard before updating.$\r$\n$\r$\nPrivacy: settings stay local. GitHub receives update checks. Optional weather sends city and coordinates to Open-Meteo. Both services receive your IP address. Select Offline on the next page to disable both. You can enable each later."
-LangString HSIntro ${LANG_SWEDISH} "Ett flytande verktygsfält för Windows 11 med dina egna program, systemvärden, musik och väder.$\r$\n$\r$\nFältet installeras för ditt konto. Horizon döljer Windows aktivitetsfält och Start-knappen på huvudskärmen. Windows-tangenten öppnar Start. Fältet kommer tillbaka när Horizon avslutas.$\r$\n$\r$\nAvsluta Horizon Standard före en uppdatering.$\r$\n$\r$\nIntegritet: inställningar sparas lokalt. GitHub får versionsfrågor. Valfritt väder skickar ort och koordinater till Open-Meteo. Båda ser din IP-adress. Välj Offline på nästa sida för att stänga av båda. De kan aktiveras separat senare."
+LangString HSIntro ${LANG_ENGLISH} "A floating Windows 11 toolbar for apps, system stats, media and weather.$\r$\n$\r$\nHorizon hides the taskbar and Start button on your primary screen. Press the Windows key to open Start. Exit Horizon to bring the taskbar back.$\r$\n$\r$\nClose Horizon Standard before updating.$\r$\n$\r$\nPrivacy: settings stay local. GitHub receives update checks. Optional weather sends city and coordinates to Open-Meteo. Both services receive your IP address. Select Offline on the next page to disable both and pause servers. You can enable each later."
+LangString HSIntro ${LANG_SWEDISH} "Ett flytande verktygsfält för Windows 11 med dina egna program, systemvärden, musik och väder.$\r$\n$\r$\nFältet installeras för ditt konto. Horizon döljer Windows aktivitetsfält och Start-knappen på huvudskärmen. Windows-tangenten öppnar Start. Fältet kommer tillbaka när Horizon avslutas.$\r$\n$\r$\nAvsluta Horizon Standard före en uppdatering.$\r$\n$\r$\nIntegritet: inställningar sparas lokalt. GitHub får versionsfrågor. Valfritt väder skickar ort och koordinater till Open-Meteo. Båda ser din IP-adress. Välj Offline på nästa sida för att stänga av båda och pausa servrar. De kan aktiveras separat senare."
 LangString HSLaunch ${LANG_ENGLISH} "Launch Horizon Standard"
 LangString HSLaunch ${LANG_SWEDISH} "Starta Horizon Standard"
 LangString HSX64 ${LANG_ENGLISH} "Windows x64 is required."
@@ -76,6 +76,7 @@ Section "Horizon Standard" Core
  SetOutPath "$INSTDIR"
  File /oname=HorizonStandard.exe "${BIN}"
  File /oname=horizon-standard-guard.exe "${GUARD}"
+ File "Servers.txt"
  File "Manual.txt"
  File "Manual.sv.txt"
  File "Licenses.txt"
@@ -91,7 +92,7 @@ Section "Horizon Standard" Core
   CreateShortcut "$SMPROGRAMS\Horizon Standard – Restore Windows taskbar.lnk" "$INSTDIR\horizon-standard-guard.exe" "--restore" "$INSTDIR\HorizonStandard.exe"
  ${EndIf}
  WriteRegStr HKCU "${APPKEY}" "DisplayName" "Horizon Standard"
- WriteRegStr HKCU "${APPKEY}" "DisplayVersion" "0.4.1"
+ WriteRegStr HKCU "${APPKEY}" "DisplayVersion" "0.5.0"
  WriteRegStr HKCU "${APPKEY}" "DisplayIcon" "$INSTDIR\HorizonStandard.exe"
  WriteRegStr HKCU "${APPKEY}" "UninstallString" '"$INSTDIR\Avinstallera.exe"'
  WriteRegDWORD HKCU "${APPKEY}" "NoModify" 1
@@ -103,8 +104,8 @@ SectionEnd
 Section "$(HSStartup)" Auto
  CreateShortcut "$SMSTARTUP\Horizon Standard.lnk" "$INSTDIR\HorizonStandard.exe"
 SectionEnd
-LangString HSOffline ${LANG_ENGLISH} "Offline (disable updates and clear weather location)"
-LangString HSOffline ${LANG_SWEDISH} "Offline (stäng av versionskontroll och rensa väderort)"
+LangString HSOffline ${LANG_ENGLISH} "Offline (pause servers, disable updates and clear weather)"
+LangString HSOffline ${LANG_SWEDISH} "Offline (pausa servrar, stäng av versionskontroll och rensa ort)"
 Section /o "$(HSOffline)" Offline
  ClearErrors
  FileOpen $0 "$INSTDIR\offline.once" w
@@ -133,6 +134,7 @@ Section "Uninstall"
  Delete "$SMPROGRAMS\Horizon Standard – återställ Windows aktivitetsfält.lnk"
  Delete "$INSTDIR\horizon-standard-guard.exe"
  Delete "$INSTDIR\HorizonStandard.exe"
+ Delete "$INSTDIR\Servers.txt"
  Delete "$INSTDIR\Manual.txt"
  Delete "$INSTDIR\Manual.sv.txt"
  Delete "$INSTDIR\release.json"

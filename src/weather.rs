@@ -14,7 +14,7 @@ impl Drop for Handle {
 pub fn get(host: &str, path: &str) -> Option<Value> {
     unsafe {
         let s = Handle(WinHttpOpen(
-            wide("Horizon Standard/0.4").as_ptr(),
+            wide(concat!("Horizon Standard/", env!("CARGO_PKG_VERSION"))).as_ptr(),
             WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
             null(),
             null(),
