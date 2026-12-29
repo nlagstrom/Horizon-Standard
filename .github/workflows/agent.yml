@@ -25,6 +25,8 @@ jobs:
           if target/release/horizon-agent --unknown; then exit 1; fi
           cd target/release
           sha256sum horizon-agent > horizon-agent.sha256
+      - name: Check optional metrics on the disposable runner
+        run: bash integration.sh
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: horizon-agent-linux-x86_64
