@@ -30,7 +30,35 @@ fn main() {
     }
     bytes.extend([0; 512]);
     fs::write(out.join("horizon.ico"), bytes).unwrap();
-    fs::write(out.join("app.rc"), "1 ICON \"horizon.ico\"\n").unwrap();
+    let version = env!("CARGO_PKG_VERSION");
+    let numbers = version.replace('.', ",");
+    let rc = format!(
+        r#"1 ICON "horizon.ico"
+1 VERSIONINFO
+FILEVERSION {numbers},0
+PRODUCTVERSION {numbers},0
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904B0"
+  BEGIN
+   VALUE "ProductName", "Horizon Standard\0"
+   VALUE "ProductVersion", "{version}\0"
+   VALUE "FileDescription", "Horizon Standard\0"
+   VALUE "FileVersion", "{version}\0"
+   VALUE "LegalCopyright", "Horizon Standard contributors\0"
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x409, 1200
+ END
+END
+"#
+    );
+    fs::write(out.join("app.rc"), rc).unwrap();
     if env::var("TARGET").unwrap().ends_with("windows-gnu") {
         assert!(Command::new("windres")
             .current_dir(&out)

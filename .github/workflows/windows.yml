@@ -1,0 +1,116 @@
+name: Windows build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: Request manual SignPath approvals for binaries and installer
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && github.repository == 'nlagstrom/Horizon-Standard'
+    runs-on: windows-2022
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Install build tools
+        run: |
+          rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
+          if ($LASTEXITCODE) { throw 'Rust installation failed' }
+          rustup override set stable-x86_64-pc-windows-gnu
+          if ($LASTEXITCODE) { throw 'Rust selection failed' }
+          if (!(Get-Command windres -ErrorAction SilentlyContinue)) {
+            choco install mingw -y --no-progress
+            if ($LASTEXITCODE) { throw 'MinGW installation failed' }
+          }
+          if (!(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {
+            choco install nsis -y --no-progress
+            if ($LASTEXITCODE) { throw 'NSIS installation failed' }
+          }
+      - name: Test and build from locked dependencies
+        run: |
+          $env:CARGO_ENCODED_RUSTFLAGS = "-C$([char]31)link-self-contained=yes$([char]31)--remap-path-prefix=$HOME=USER$([char]31)--remap-path-prefix=$pwd=HorizonStandard"
+          cargo test --release --locked
+          if ($LASTEXITCODE) { throw 'Tests failed' }
+          cargo build --release --locked
+          if ($LASTEXITCODE) { throw 'Build failed' }
+          ./ci/verify.ps1 -Folder target/release -Files horizon-standard.exe,horizon-standard-guard.exe
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        id: binaries
+        with:
+          name: unsigned-programs
+          if-no-files-found: error
+          path: |
+            target/release/horizon-standard.exe
+            target/release/horizon-standard-guard.exe
+      - name: Request programs signing
+        if: inputs.sign
+        uses: SignPath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY }}
+          artifact-configuration-slug: programs
+          github-artifact-id: ${{ steps.binaries.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: approved
+      - name: Verify programs
+        if: inputs.sign
+        run: ./ci/verify.ps1 -Folder approved -Files horizon-standard.exe,horizon-standard-guard.exe -Signed
+      - name: Build installer
+        env:
+          SIGN: ${{ inputs.sign }}
+        run: |
+          $bin = if ($env:SIGN -eq 'true') { 'approved' } else { 'target/release' }
+          $dir = (Resolve-Path $bin).Path
+          $out = (New-Item -ItemType Directory -Path dist).FullName
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 /INPUTCHARSET UTF8 "/DDIST=$out" "/DBIN=$dir\horizon-standard.exe" "/DGUARD=$dir\horizon-standard-guard.exe" setup.nsi
+          if ($LASTEXITCODE) { throw 'Packaging failed' }
+          ./ci/verify.ps1 -Folder dist -Files Horizon-Standard-Setup.exe
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        id: installer
+        with:
+          name: unsigned-installer
+          if-no-files-found: error
+          path: dist/Horizon-Standard-Setup.exe
+      - name: Request installer signing
+        if: inputs.sign
+        uses: SignPath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.installer.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+      - name: Verify installer
+        if: inputs.sign
+        run: ./ci/verify.ps1 -Folder signed -Files Horizon-Standard-Setup.exe -Signed
+      - name: Checksum signed installer
+        if: inputs.sign
+        run: |
+          $hash = (Get-FileHash signed/Horizon-Standard-Setup.exe).Hash.ToLowerInvariant()
+          "$hash  Horizon-Standard-Setup.exe" | Set-Content signed/SHA256-Horizon-Standard.txt -Encoding ascii
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: inputs.sign
+        with:
+          name: verified-installer
+          if-no-files-found: error
+          path: |
+            signed/Horizon-Standard-Setup.exe
+            signed/SHA256-Horizon-Standard.txt

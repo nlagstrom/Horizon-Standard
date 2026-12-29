@@ -9,6 +9,8 @@ A compact glass taskbar for Windows 11 x64, built in Rust.
 
 **[Download for Windows](https://github.com/nlagstrom/Horizon-Standard/releases/latest/download/Horizon-Standard-Setup.exe)** · [18-second tour](https://github.com/nlagstrom/Horizon-Standard/releases/download/v0.4.0/Horizon-Standard-Demo.mp4) · [Release notes](https://github.com/nlagstrom/Horizon-Standard/releases/latest)
 
+[Code signing policy](SIGNING.md) · [Privacy](PRIVACY.md) · [MIT](LICENSE)
+
 </div>
 
 ![Horizon showing system performance](assets/performance.png)

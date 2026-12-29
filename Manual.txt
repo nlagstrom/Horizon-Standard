@@ -1,4 +1,6 @@
-HORIZON STANDARD 0.4.0   /   Windows 11 x64
+HORIZON STANDARD 0.4.1   /   Windows 11 x64
+
+Select Offline during setup to disable update checks and clear weather on the next launch. See PRIVACY.md.
 
 Getting started
 Close Horizon Standard before installing an update. Run Horizon-Standard-Setup.exe and select your preferred installer language. Startup at sign-in is selected by default. Change it by running setup again.

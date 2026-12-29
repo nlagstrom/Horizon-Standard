@@ -977,6 +977,14 @@ fn main() {
             DestroyWindow(h);
             return;
         }
+        let offline = file("offline.once");
+        if offline.exists() {
+            app.cfg["no_updates"] = true.into();
+            app.cfg["city"] = Value::Null;
+            if fs::write(file("val.json"), app.cfg.to_string()).is_ok() {
+                let _ = fs::remove_file(offline);
+            }
+        }
         updates::start(!app.pref("no_updates"));
         if let Some(city) = app.cfg["city"].as_str() {
             let _ = app.weather_tx.send(city.to_owned());

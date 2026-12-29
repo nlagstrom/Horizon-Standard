@@ -9,6 +9,8 @@ Ett kompakt aktivitetsfält med glaseffekt för Windows 11 x64, byggt i Rust.
 
 **[Ladda ner för Windows](https://github.com/nlagstrom/Horizon-Standard/releases/latest/download/Horizon-Standard-Setup.exe)** · [18 sekunders visning](https://github.com/nlagstrom/Horizon-Standard/releases/download/v0.4.0/Horizon-Standard-Demo.mp4) · [Versionsnyheter](https://github.com/nlagstrom/Horizon-Standard/releases/latest)
 
+[Code signing policy](SIGNING.md) · [Integritet](PRIVACY.md) · [MIT](LICENSE)
+
 </div>
 
 ![Horizon med systemöversikt](assets/settings-sv.png)
