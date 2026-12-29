@@ -13,6 +13,8 @@ pub struct Stats {
     pub rx: f64,
     pub tx: f64,
     pub gpu: Option<f64>,
+    #[cfg(horizon_addons)]
+    pub adapter_up: bool,
     counter: Gpu,
     pub trend: Vec<f64>,
     last: Option<(u64, u64, u64, u64, Instant)>,
@@ -41,6 +43,10 @@ impl Stats {
         let mut table = null_mut();
         let (mut rx, mut tx) = (0u64, 0u64);
         self.gpu = self.counter.read();
+        #[cfg(horizon_addons)]
+        {
+            self.adapter_up = false;
+        }
         if GetIfTable2(&mut table) == 0 {
             for r in
                 std::slice::from_raw_parts((*table).Table.as_ptr(), (*table).NumEntries as usize)
@@ -49,6 +55,10 @@ impl Stats {
                     continue;
                 }
 
+                #[cfg(horizon_addons)]
+                if from(&r.Alias) == addons::ADAPTER {
+                    self.adapter_up = true;
+                }
                 if matches!(r.Type, 6 | 71) && r.InterfaceAndOperStatusFlags._bitfield & 1 != 0 {
                     rx += r.InOctets;
                     tx += r.OutOctets;

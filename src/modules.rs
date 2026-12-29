@@ -82,7 +82,13 @@ impl Horizon {
                                         .iter()
                                         .find(|p| key == &p.1)
                                         .map(|p| p.0.clone())
-                                        .unwrap_or_else(|| tr("Välj app…", "Choose app…").into()),
+                                        .unwrap_or_else(|| {
+                                            #[cfg(horizon_addons)]
+                                            if let Some(label) = self.extra_binding(i) {
+                                                return label.into();
+                                            }
+                                            tr("Välj app…", "Choose app…").into()
+                                        }),
                                 )
                             }
                         };
@@ -98,7 +104,10 @@ impl Horizon {
                     tr("Serverguide ↗", "Server guide ↗"),
                     false,
                 );
-                c.text(28,352,909,if self.hub.note.is_empty(){tr("Välj vad som syns i fältet. Avstängda servrar och väder hämtar inga nya värden.","Choose what appears on the bar. Turning off servers or weather pauses new requests.")}else{&self.hub.note},15,DIM);
+                #[cfg(horizon_addons)]
+                self.extra_options(c);
+                #[cfg(not(horizon_addons))]
+c.text(28,352,909,if self.hub.note.is_empty(){tr("Välj vad som syns i fältet. Avstängda servrar och väder hämtar inga nya värden.","Choose what appears on the bar. Turning off servers or weather pauses new requests.")}else{&self.hub.note},15,DIM);
             }
             10 if !h.is_empty() => {
                 for (i, name) in h.iter().enumerate() {

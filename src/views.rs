@@ -1,5 +1,14 @@
 use super::*;
-fn tile(c: &mut Canvas, id: i32, x: i32, y: i32, w: i32, title: &str, val: &str, color: u32) {
+pub(crate) fn tile(
+    c: &mut Canvas,
+    id: i32,
+    x: i32,
+    y: i32,
+    w: i32,
+    title: &str,
+    val: &str,
+    color: u32,
+) {
     c.rect(x, y, w, 84, 15, c.glow(id, CARD));
     if id > 0 {
         c.hit(id, x, y, w, 84)
@@ -7,7 +16,7 @@ fn tile(c: &mut Canvas, id: i32, x: i32, y: i32, w: i32, title: &str, val: &str,
     c.text(x + 18, y + 11, w - 32, title, 13, DIM);
     c.text(x + 18, y + 32, w - 30, val, 26, color);
 }
-fn line(c: &mut Canvas, x: i32, y: i32, w: i32, label: &str, val: &str, color: u32) {
+pub(crate) fn line(c: &mut Canvas, x: i32, y: i32, w: i32, label: &str, val: &str, color: u32) {
     c.text(x, y, w * 2 / 3, label, 15, WHITE);
     c.print(
         x + w * 2 / 3,
@@ -121,6 +130,8 @@ impl Horizon {
         } else {
             data
         };
+        #[cfg(horizon_addons)]
+        let d = self.extra_weather(d, city);
         let t = stats::clock();
         let st = &self.st;
         let sound = self.sound.lock().unwrap().clone();
@@ -144,7 +155,11 @@ impl Horizon {
             c.hit(68, 0, 0, 212, 40);
             c.icon(2, 0, 41, 40, "\u{e70e}", 16, color);
             c.text(45, 7, 70, &time, 17, WHITE);
-            if self.enabled(0) {
+            #[cfg(horizon_addons)]
+            let custom = self.extra_mini(&mut c, color);
+            #[cfg(not(horizon_addons))]
+            let custom = false;
+            if !custom && self.enabled(0) {
                 c.text(112, 8, 98, &format!("CPU {:.0} %", st.cpu), 15, color);
             }
             let mut c = if scale == 2 { c.half() } else { c };
@@ -209,6 +224,8 @@ impl Horizon {
                 items.push((if i == 3 { 417 } else { 440 + i as i32 }, 49, *icon, ""));
             }
         }
+        #[cfg(horizon_addons)]
+        self.extra_items(&mut items);
         items.push((8, 49, "\u{e713}", ""));
         let gap = 5;
         let available = W - 20 - gap * (items.len() as i32 - 1);
@@ -221,7 +238,12 @@ impl Horizon {
             let w = width(nominal);
             let x = next;
             next += w + gap;
-            let active = (id != 10 && id == self.page)
+            #[cfg(horizon_addons)]
+            let selected = self.extra.selected(id, self.page);
+            #[cfg(not(horizon_addons))]
+            let selected = false;
+            let active = selected
+                || (id != 10 && id == self.page)
                 || (id == 411 && self.page == 10)
                 || (id == 417 && self.page == 13);
             let fill = if active {
@@ -240,6 +262,10 @@ impl Horizon {
             c.hit(id, x, 0, w, bh);
             if id == 8 && updates::available() {
                 c.rect(x + w - 11, bh / 2 - 9, 7, 7, 4, color);
+            }
+            #[cfg(horizon_addons)]
+            if self.extra_draw(&mut c, id, x, w, bh, ico, color, &sound) {
+                continue;
             }
             if id == 411 {
                 let hosts = self.hosts();
@@ -422,7 +448,14 @@ impl Horizon {
                 tr("Genvägar", "Shortcuts"),
                 tr("Ta bort", "Remove"),
             ];
-            c.text(26, 13, 340, titles[self.page as usize], 24, WHITE);
+            #[cfg(horizon_addons)]
+            let title = titles
+                .get(self.page as usize)
+                .copied()
+                .unwrap_or_else(|| self.extra.title(self.page));
+            #[cfg(not(horizon_addons))]
+            let title = titles[self.page as usize];
+            c.text(26, 13, 340, title, 24, WHITE);
             let tabs = [
                 (3, 0, tr("Dator", "PC")),
                 (4, 0, tr("Grafik", "Graphics")),
@@ -437,11 +470,15 @@ impl Horizon {
                 .into_iter()
                 .filter(|(_, key, _)| *key == 99 || self.enabled(*key))
                 .collect();
+            #[cfg(horizon_addons)]
+            let tabs = self.extra_tabs(tabs);
             let step = (640 / tabs.len() as i32).min(108);
             for (i, &(id, _, label)) in tabs.iter().enumerate() {
                 let active = match id {
                     410 => self.page == 9,
                     411 => self.page == 10,
+                    #[cfg(horizon_addons)]
+                    i if i >= 500 => self.extra.selected(i, self.page),
                     _ => id == self.page,
                 };
                 c.button(
@@ -547,23 +584,30 @@ impl Horizon {
                         16,
                         WHITE,
                     );
-                    for (i, (id, name)) in [
+                    let actions = [
                         (11, tr("Mina favoriter", "My favorites")),
                         (12, tr("Grafik", "Graphics")),
                         (13, tr("Kalender", "Calendar")),
                         (64, tr("Inställningar", "Settings")),
                         (14, tr("Utforskaren", "File Explorer")),
                         (15, tr("Aktivitetshanteraren", "Task Manager")),
-                    ]
-                    .iter()
-                    .enumerate()
-                    {
+                    ];
+                    #[cfg(horizon_addons)]
+                    let actions = self.extra_start(actions.to_vec());
+                    let row_height = if actions.len() > 8 {
+                        39
+                    } else if actions.len() > 6 {
+                        49
+                    } else {
+                        62
+                    };
+                    for (i, (id, name)) in actions.iter().enumerate() {
                         c.button(
                             *id,
                             620 + 165 * (i % 2) as i32,
-                            115 + 62 * (i / 2) as i32,
+                            115 + row_height * (i / 2) as i32,
                             158,
-                            53,
+                            row_height - 9,
                             name,
                             false,
                         )
@@ -736,7 +780,25 @@ impl Horizon {
                         &format!("{:.2}", st.tx),
                         color,
                     );
+                    #[cfg(not(horizon_addons))]
                     line(&mut c, 620, 296, 320, "GPU", &gpu, color);
+                    #[cfg(horizon_addons)]
+                    {
+                        line(&mut c, 620, 289, 320, "GPU", &gpu, color);
+                        line(
+                            &mut c,
+                            620,
+                            315,
+                            320,
+                            addons::ADAPTER,
+                            if st.adapter_up {
+                                tr("Ansluten", "Connected")
+                            } else {
+                                tr("Av", "Off")
+                            },
+                            color,
+                        );
+                    }
                     c.button(
                         15,
                         620,
@@ -1190,6 +1252,8 @@ impl Horizon {
                     )
                 }
                 9..=14 => self.module_panel(&mut c, color),
+                #[cfg(horizon_addons)]
+                15.. => self.extra_panel(&mut c, color),
                 _ => {}
             }
             if let Some((panel, _)) = parts {

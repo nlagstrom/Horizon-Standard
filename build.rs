@@ -1,5 +1,6 @@
 use std::{env, fs, path::PathBuf, process::Command};
 fn main() {
+    println!("cargo:rustc-check-cfg=cfg(horizon_addons)");
     println!("cargo:rerun-if-changed=build.rs");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let mut bytes = vec![0u8, 0, 1, 0, 1, 0, 64, 64, 0, 0, 1, 0, 32, 0];
