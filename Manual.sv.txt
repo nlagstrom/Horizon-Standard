@@ -1,4 +1,4 @@
-HORIZON STANDARD 0.5.0   /   Windows 11 x64
+HORIZON STANDARD 0.5.1   /   Windows 11 x64
 
 Välj Offline under installationen för att stänga av versionskontrollen och rensa väderorten vid nästa start. Se PRIVACY.md.
 
@@ -35,7 +35,7 @@ Alla paneler utom Start delar samma storlek. Grundinställningen är 75 % av fä
 Installation och avinstallation
 Installation gäller ditt Windows-konto. Autostart är förvald. Avmarkera den vid installationen eller kör installationsfilen igen för att ändra valet. Avsluta Horizon Standard med kugghjulet före en uppdatering eller avinstallation. Avinstallera från Inställningar > Appar > Installerade appar. Dina egna val finns kvar i %LOCALAPPDATA%\Horizon Standard\val.json. Ta bort den filen för att nollställa dem.
 
-Version 0.5.0 använder ett lägre, rundat fält med svart genomskinlig bakgrund. Välj den vita färgknappen för svartvitt utseende. Stäng av Glaseffekt för en täckande bakgrund.
+Version 0.5.1 använder ett lägre, rundat fält med svart genomskinlig bakgrund. Välj den vita färgknappen för svartvitt utseende. Stäng av Glaseffekt för en täckande bakgrund.
 
 
 

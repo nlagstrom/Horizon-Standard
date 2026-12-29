@@ -42,6 +42,56 @@ fn validate(buf: &[u8], now: i64) -> Option<Value> {
     }
     Some(v)
 }
+pub fn interval(cfg: &Value, host: &str) -> i64 {
+    match cfg["poll_seconds"][host].as_i64() {
+        Some(30) => 30,
+        Some(60) => 60,
+        _ => 90,
+    }
+}
+fn change(a: &Value, b: &Value, key: &str, i: usize) -> Option<u64> {
+    b["counters"][key][i]
+        .as_u64()?
+        .checked_sub(a["counters"][key][i].as_u64()?)
+}
+// Only combine observations from the same boot and the same interface.
+fn smooth(old: &Value, v: &mut Value) -> Option<()> {
+    let a = &old["counters"];
+    let b = &v["counters"];
+    if a["boot"].as_u64()? == 0
+        || a["boot"] != b["boot"]
+        || a["dev"].as_str()? != b["dev"].as_str()?
+    {
+        return None;
+    }
+    let dt = v["uptime"].as_f64()? - old["uptime"].as_f64()?;
+    if !(5.0..=180.0).contains(&dt) {
+        return None;
+    }
+    let total = change(old, v, "cpu", 0)?;
+    let idle = change(old, v, "cpu", 1)?;
+    if total == 0 || idle > total {
+        return None;
+    }
+    let net = if b["net"].is_array() && a["net"].is_array() {
+        let rx = change(old, v, "net", 0)?;
+        let tx = change(old, v, "net", 1)?;
+        Some(serde_json::json!([
+            rx as f64 * 8e-6 / dt,
+            tx as f64 * 8e-6 / dt
+        ]))
+    } else {
+        None
+    };
+    v["cpu"] = (100. * (total - idle) as f64 / total as f64).into();
+    if let Some(n) = net {
+        v["net"] = n
+    } else {
+        v["net"] = Value::Null
+    }
+    v["window"] = dt.into();
+    Some(())
+}
 fn request(host: &str) -> Result<Value, &'static str> {
     if !alias(host) {
         return Err("alias");
@@ -121,9 +171,10 @@ pub struct Hub {
     pub selected: usize,
     pub slot: usize,
     pub note: String,
+    pub probe: bool,
 }
 impl Hub {
-    pub fn poll(&mut self, hosts: &[String], force: bool) {
+    pub fn poll(&mut self, hosts: &[String], force: bool, cfg: &Value) {
         if hosts.is_empty() {
             self.states.clear();
             return;
@@ -141,15 +192,22 @@ impl Hub {
                 }
                 s.busy = true;
             }
+            let period = interval(cfg, name);
+            let started = epoch();
             let host = name.clone();
             std::thread::spawn(move || {
                 let result = request(&host);
                 let mut s = state.lock().unwrap();
                 s.busy = false;
                 s.last = epoch();
-                s.next = s.last + if result.is_err() { 180 } else { 90 };
+                s.next = if result.is_err() {
+                    s.last + 180
+                } else {
+                    started + period
+                };
                 match result {
-                    Ok(v) => {
+                    Ok(mut v) => {
+                        smooth(&s.data, &mut v);
                         s.data = v;
                         s.error = None
                     }
@@ -181,13 +239,13 @@ impl Horizon {
             .collect()
     }
     pub fn poll(&mut self, force: bool) {
-        if !self.diagnostic {
+        if !self.diagnostic || self.hub.probe {
             let hosts = if self.enabled(1) {
                 self.hosts()
             } else {
                 vec![]
             };
-            self.hub.poll(&hosts, force);
+            self.hub.poll(&hosts, force, &self.cfg);
         }
     }
     pub fn enabled(&self, n: usize) -> bool {
@@ -246,6 +304,9 @@ impl Horizon {
                 if self.hub.selected < h.len() {
                     let name = h.remove(self.hub.selected);
                     self.hub.states.remove(&name);
+                    if let Some(obj) = self.cfg["poll_seconds"].as_object_mut() {
+                        obj.remove(&name);
+                    }
                     self.cfg["servers"] = h.into();
                     self.hub.selected = 0;
                     self.go(10);
@@ -332,6 +393,20 @@ impl Horizon {
                 self.cfg["modules"][(i + 4).to_string()] = false.into();
                 self.go(9)
             }
+            479 => {
+                if let Some(host) = self.hosts().get(self.hub.selected) {
+                    let next = match interval(&self.cfg, host) {
+                        90 => 30,
+                        30 => 60,
+                        _ => 90,
+                    };
+                    self.cfg["poll_seconds"][host] = next.into();
+                    if let Some(state) = self.hub.states.get(host) {
+                        let mut s = state.lock().unwrap();
+                        s.next = s.last + next;
+                    }
+                }
+            }
             477 => self.offset = self.offset.saturating_sub(4),
             478 => self.offset += 4,
             _ => return,
@@ -352,6 +427,28 @@ impl Horizon {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn full_window() {
+        let a = serde_json::json!({"uptime":20.5,"counters":{"cpu":[100,40],"net":[10,20],"boot":123,"dev":"eth0"}});
+        let mut b = serde_json::json!({"uptime":50.5,"counters":{"cpu":[200,120],"net":[3750010,7500020],"boot":123,"dev":"eth0"}});
+        smooth(&a, &mut b).unwrap();
+        assert_eq!(b["cpu"], 20.0);
+        assert_eq!(b["net"], serde_json::json!([1., 2.]));
+        assert_eq!(b["window"], 30.);
+        for (k, v) in [
+            ("boot", Value::from(456)),
+            ("dev", "other".into()),
+            ("cpu", serde_json::json!([5, 0])),
+            ("net", serde_json::json!([1, 4])),
+        ] {
+            let mut x = b.clone();
+            x["counters"][k] = v;
+            assert!(smooth(&a, &mut x).is_none());
+        }
+        b["uptime"] = 500.into();
+        assert!(smooth(&a, &mut b).is_none());
+        assert_eq!(interval(&Value::Null, "x"), 90);
+    }
     #[test]
     fn inputs() {
         for v in ["", "-oTest", "x y", "a;echo", "x@y", "a/b", "å"] {

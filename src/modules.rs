@@ -137,12 +137,16 @@ impl Horizon {
                 c.text(
                     29,
                     102,
-                    920,
+                    735,
                     &format!(
-                        "{}   ·   SSH   /   {}   ·   {}   ·   {}",
+                        "{}   ·   SSH   /   {}   ·   {}   ·   {}   ·   {}",
                         host,
                         status,
                         stamp,
+                        v["window"]
+                            .as_f64()
+                            .map(|n| format!("Δ {n:.0} s"))
+                            .unwrap_or_default(),
                         if v["prometheus"] == true {
                             "Prometheus ✓"
                         } else if v["prometheus"] == false {
@@ -157,6 +161,19 @@ impl Horizon {
                     } else {
                         AMBER
                     },
+                );
+                c.button(
+                    479,
+                    774,
+                    100,
+                    169,
+                    30,
+                    &format!(
+                        "{}  {} s",
+                        tr("Intervall", "Interval"),
+                        servers::interval(&self.cfg, host)
+                    ),
+                    false,
                 );
                 let empty = Value::Null;
                 let v = if ok { v } else { &empty };

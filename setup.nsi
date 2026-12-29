@@ -10,12 +10,12 @@ OutFile "${DIST}\Horizon-Standard-Setup.exe"
 InstallDir "$LOCALAPPDATA\Horizon Standard"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-BrandingText "Horizon Standard   /   0.5.0"
-VIProductVersion "0.5.0.0"
-VIAddVersionKey "ProductVersion" "0.5.0"
+BrandingText "Horizon Standard   /   0.5.1"
+VIProductVersion "0.5.1.0"
+VIAddVersionKey "ProductVersion" "0.5.1"
 VIAddVersionKey "ProductName" "Horizon Standard"
 VIAddVersionKey "FileDescription" "Horizon Standard for Windows 11"
-VIAddVersionKey "FileVersion" "0.5.0"
+VIAddVersionKey "FileVersion" "0.5.1"
 VIAddVersionKey "LegalCopyright" "Horizon Standard"
 !define APPKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\HorizonStandard"
 !define MUI_ABORTWARNING
@@ -92,7 +92,7 @@ Section "Horizon Standard" Core
   CreateShortcut "$SMPROGRAMS\Horizon Standard – Restore Windows taskbar.lnk" "$INSTDIR\horizon-standard-guard.exe" "--restore" "$INSTDIR\HorizonStandard.exe"
  ${EndIf}
  WriteRegStr HKCU "${APPKEY}" "DisplayName" "Horizon Standard"
- WriteRegStr HKCU "${APPKEY}" "DisplayVersion" "0.5.0"
+ WriteRegStr HKCU "${APPKEY}" "DisplayVersion" "0.5.1"
  WriteRegStr HKCU "${APPKEY}" "DisplayIcon" "$INSTDIR\HorizonStandard.exe"
  WriteRegStr HKCU "${APPKEY}" "UninstallString" '"$INSTDIR\Avinstallera.exe"'
  WriteRegDWORD HKCU "${APPKEY}" "NoModify" 1

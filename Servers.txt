@@ -1,4 +1,4 @@
-HORIZON AGENT 0.5.0  /  LINUX x86-64  /  ENGLISH & SVENSKA
+HORIZON AGENT 0.5.1  /  LINUX x86-64  /  ENGLISH & SVENSKA
 
 ENGLISH
 1. Download horizon-agent and horizon-agent.sha256 from the same GitHub release on Ubuntu 24.04 x86-64. Run the three Linux commands below. Or build from the matching source in agent/ with cargo build --release --locked and install target/release/horizon-agent.
@@ -39,16 +39,21 @@ OPTIONAL / VALFRITT
     "services": ["ssh.service", "nginx.service"],
     "security": ["fail2ban.service"],
     "sites": {"Website": "https://example.org/"},
-    "prometheus": false
+    "prometheus": false,
+    "prometheus_url": "http://127.0.0.1:9090"
   }
 
-Use only your own endpoints. Omit interface for default IPv4 route. systemctl reads up to eight services and eight security units. Inactive or unreadable security units raise an alert. HTTPS checks use curl HEAD, 2xx or 3xx, no redirects, up to three sites. Prometheus reads up to 20 firing alerts and 20 probe_success results from localhost:9090. No credentials in config. After a successful backup, let the backup job write Unix seconds to /var/lib/horizon/last-success. For optional Docker counts, run the reviewed agent/docker-counts.sh once per minute via a trusted root timer with a horizon group. The monitoring account should only read /run/horizon/docker.json. Counts expire after 180 seconds.
+Use only your own endpoints. Omit interface for default IPv4 route. systemctl reads up to eight services and eight security units. Inactive or unreadable security units raise an alert. HTTPS checks use curl HEAD, 2xx or 3xx, no redirects, up to three sites. Prometheus reads up to 20 firing alerts and 20 probe_success results from prometheus_url. No credentials in config. After a successful backup, let the backup job write Unix seconds to /var/lib/horizon/last-success. For optional Docker counts, run the reviewed agent/docker-counts.sh once per minute via a trusted root timer with a horizon group. The monitoring account should only read /run/horizon/docker.json. Counts expire after 180 seconds.
 
-Använd bara egna adresser. Utelämna interface för nätkortet med standardrutt för IPv4. Upp till åtta tjänster och åtta skyddstjänster kontrolleras med systemctl. Inaktiva eller oläsbara skyddstjänster ger larm. Upp till tre HTTPS-adresser kontrolleras med curl HEAD. Svar 2xx och 3xx godtas. Prometheus läser upp till 20 aktiva larm och 20 probe_success från localhost:9090. Lägg inga inloggningsuppgifter i filen. Låt backupjobbet skriva Unix-tid i sekunder till /var/lib/horizon/last-success efter lyckad backup. För Docker kan en administratör efter granskning köra agent/docker-counts.sh varje minut via en root-timer med gruppen horizon. Övervakningskontot läser bara /run/horizon/docker.json. Antalen blir ogiltiga efter 180 sekunder.
+Använd bara egna adresser. Utelämna interface för nätkortet med standardrutt för IPv4. Upp till åtta tjänster och åtta skyddstjänster kontrolleras med systemctl. Inaktiva eller oläsbara skyddstjänster ger larm. Upp till tre HTTPS-adresser kontrolleras med curl HEAD. Svar 2xx och 3xx godtas. Prometheus läser upp till 20 aktiva larm och 20 probe_success från prometheus_url. Lägg inga inloggningsuppgifter i filen. Låt backupjobbet skriva Unix-tid i sekunder till /var/lib/horizon/last-success efter lyckad backup. För Docker kan en administratör efter granskning köra agent/docker-counts.sh varje minut via en root-timer med gruppen horizon. Övervakningskontot läser bara /run/horizon/docker.json. Antalen blir ogiltiga efter 180 sekunder.
 
-One SSH login per enabled profile every 90 seconds while Horizon runs. Errors retry after 180 seconds. Keep clocks synchronized. A dash means unavailable. Existing SSH auditing will log these connections. This dashboard is not an independent alarm service.
-En SSH-inloggning per aktiv profil var 90:e sekund medan Horizon körs. Vid fel görs nytt försök efter 180 sekunder. Synkronisera klockorna. Streck betyder att värdet saknas. Inloggningarna syns i SSH-loggen. Panelen ersätter inte fristående larm.
+One SSH login per enabled profile every 30, 60 or 90 seconds while Horizon runs. Errors retry after 180 seconds. Keep clocks synchronized. A dash means unavailable. Existing SSH auditing will log these connections. This dashboard is not an independent alarm service.
+En SSH-inloggning per aktiv profil var 30:e, 60:e eller 90:e sekund medan Horizon körs. Vid fel görs nytt försök efter 180 sekunder. Synkronisera klockorna. Streck betyder att värdet saknas. Inloggningarna syns i SSH-loggen. Panelen ersätter inte fristående larm.
 
 https://man.openbsd.org/sshd.8#AUTHORIZED_KEYS_FILE_FORMAT
 https://docs.docker.com/engine/install/linux-postinstall/
 https://github.com/nlagstrom/Horizon-Standard/releases
+
+
+EN  Choose an interval on each server tab. CPU and network use about three seconds initially, then the time between valid readings. Enable prometheus with true. Set prometheus_url to a trusted base URL such as https://metrics.example.org/prom without credentials or query parameters. For a live test run HorizonStandard.exe --check-server atlas in a writable private folder. It connects three times at 30-second intervals and writes server-check.json.
+SV  Välj intervall på varje serverflik. CPU och nätverk mäts först under cirka tre sekunder och sedan mellan giltiga avläsningar. Sätt prometheus till true och ange en betrodd basadress i prometheus_url, exempelvis https://metrics.example.org/prom utan inloggningsuppgifter eller frågeparametrar. Kör HorizonStandard.exe --check-server atlas i en privat skrivbar mapp för ett test med tre anslutningar med 30 sekunders intervall. Resultatet sparas i server-check.json.

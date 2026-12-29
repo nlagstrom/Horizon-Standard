@@ -13,9 +13,9 @@ Ett kompakt aktivitetsfält med glaseffekt för Windows 11 x64, byggt i Rust.
 
 </div>
 
-## Testversion 0.5.0 · Moduler och Linux-servrar
+## Testversion 0.5.1 · Moduler och Linux-servrar
 
-[Hämta osignerad testversion och Horizon Agent](https://github.com/nlagstrom/Horizon-Standard/releases/tag/v0.5.0) · [Serverguide](Servers.txt)
+[Hämta osignerad testversion och Horizon Agent](https://github.com/nlagstrom/Horizon-Standard/releases/tag/v0.5.1) · [Serverguide](Servers.txt)
 
 Högerklicka och välj **Moduler**. Välj vilka knappar som syns, koppla lokala appar och spara egna HTTPS-länkar. Lägg till upp till sex egna SSH-profiler för Linux, även via befintlig WireGuard. Serverpanelen är avstängd från början. Agenten öppnar ingen ny port.
 

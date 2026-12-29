@@ -57,7 +57,7 @@ fn read_conf() -> Value {
         .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
         .filter(|v| v.is_object())
         .unwrap_or(serde_json::json!({}));
-    for field in ["modules", "bindings"] {
+    for field in ["modules", "bindings", "poll_seconds"] {
         if !cfg[field].is_object() {
             cfg[field] = serde_json::json!({});
         }
@@ -430,7 +430,7 @@ impl Horizon {
     fn action(&mut self, id: i32) {
         self.dirty = true;
         match id {
-            400..=478 => self.module_action(id),
+            400..=479 => self.module_action(id),
             67 => self.go(99),
             68 => self.go(0),
             1..=8 => self.go(if id == self.page { 0 } else { id }),
@@ -732,8 +732,13 @@ fn main() {
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let demo = std::env::args().any(|a| a == "--demo");
-        let diagnostic = demo || std::env::args().any(|a| a == "--check");
-        let mut cfg = if demo {
+        let probe = std::env::args()
+            .nth(1)
+            .is_some_and(|s| s == "--check-server");
+        let diagnostic = probe || demo || std::env::args().any(|a| a == "--check");
+        let mut cfg = if probe {
+            serde_json::json!({})
+        } else if demo {
             serde_json::json!({"size":1.0,"panel_zoom":90,"city":"Stockholm"})
         } else {
             read_conf()
@@ -864,6 +869,61 @@ fn main() {
             demo_frames(&mut app);
             DestroyWindow(h);
             return;
+        }
+        if probe {
+            let alias = std::env::args()
+                .nth(2)
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            if !servers::alias(&alias) {
+                std::process::exit(2)
+            }
+            app.hub.probe = true;
+            app.cfg["poll_seconds"][&alias] = 30.into();
+            app.go(8);
+            for id in [410, 411, 412, 413] {
+                app.render(None);
+                let &(_, l, t, r, b) = app
+                    .hits
+                    .iter()
+                    .find(|v| v.0 == id)
+                    .expect("missing UI control");
+                assert_eq!(app.zone((l + r) / 2, (t + b) / 2), id);
+                if id == 413 {
+                    app.query = alias.clone();
+                }
+                app.action(id);
+            }
+            assert_eq!(app.page, 10);
+            let start = Instant::now();
+            let mut rows = vec![];
+            let mut prev = 0;
+            while start.elapsed() < Duration::from_secs(100) {
+                app.poll(false);
+                let s = app.hub.status(&alias);
+                if s.error.is_some() {
+                    eprintln!("{:?}", s.error);
+                    std::process::exit(3);
+                }
+                if s.healthy() && prev != s.last {
+                    prev = s.last;
+                    app.render(None);
+                    assert!(app.hits.iter().any(|v| v.0 == 479));
+                    let v = s.data;
+                    rows.push(serde_json::json!({"at":v["at"],"window":v["window"],"cpu":v["cpu"],"net":v["net"],"ram":v["ram"],"disk":v["disk"],"docker":v["docker"],"prometheus":v["prometheus"],"alerts":v["alerts"].as_array().map(Vec::len),"checks_ok":v["checks"].as_array().unwrap().iter().all(|c|c["ok"]==true)}));
+                    fs::write(
+                        "server-check.json",
+                        serde_json::to_vec_pretty(&rows).unwrap(),
+                    )
+                    .unwrap();
+                    if rows.len() == 3 {
+                        DestroyWindow(h);
+                        return;
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(150));
+            }
+            std::process::exit(4)
         }
         app.st.sample();
         app.menu = apps::menu();
