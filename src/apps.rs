@@ -26,6 +26,7 @@ pub fn open(target: &str) {
 }
 pub struct Window {
     pub handle: HWND,
+    pub pid: u32,
     pub name: String,
 
     pub icon: HICON,
@@ -66,8 +67,11 @@ pub unsafe extern "system" fn collect(h: HWND, v: LPARAM) -> i32 {
     if icon == 0 {
         icon = GetClassLongPtrW(h, GCLP_HICON)
     }
+    let mut pid = 0;
+    GetWindowThreadProcessId(h, &mut pid);
     list.push(Window {
         handle: h,
+        pid,
         name: from(&name),
 
         icon: icon as HICON,
@@ -83,7 +87,7 @@ pub fn list() -> Vec<Window> {
 }
 
 // Match the shortcut's executable or package ID, never a document or tab title.
-fn link_target(path: &str) -> Option<String> {
+pub(super) fn link_target(path: &str) -> Option<String> {
     use windows::core::{Interface, PCWSTR};
     use windows::Win32::System::Com::*;
     use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
@@ -115,7 +119,7 @@ fn link_target(path: &str) -> Option<String> {
     }
 }
 
-fn process_identity(h: HWND, packaged: bool) -> Option<String> {
+pub(super) fn process_identity(h: HWND, packaged: bool) -> Option<String> {
     use windows_sys::Win32::{
         Storage::Packaging::Appx::GetApplicationUserModelId, System::Threading::*,
     };

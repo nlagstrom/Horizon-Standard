@@ -4,7 +4,7 @@ $version = (Get-Content Cargo.toml | Select-String '^version = "([^"]+)"$').Matc
 foreach ($file in $Files) {
     $item = Get-Item -LiteralPath (Join-Path $Folder $file)
     $info = $item.VersionInfo
-    if ($info.ProductName -cne 'Horizon Standard' -or $info.ProductVersion -cne $version -or $info.FileVersion -cne $version) {
+    if ($info.ProductName -cne 'Horizon' -or $info.ProductVersion -cne $version -or $info.FileVersion -cne $version) {
         throw "Unexpected metadata in $file"
     }
     if ($Signed) {

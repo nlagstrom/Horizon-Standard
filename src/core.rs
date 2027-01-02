@@ -30,19 +30,21 @@ fn from(s: &[u16]) -> String {
 }
 
 mod apps;
+mod context_menu;
 mod dock;
 mod draw;
+mod favorite_order;
 
 use draw::*;
 use stats::{Sound, Stats};
 use std::sync::mpsc::{channel, Sender};
 #[cfg(not(horizon_addons))]
-const PRODUCT: &str = "Horizon Standard";
+const PRODUCT: &str = "Horizon";
 #[cfg(horizon_addons)]
 const PRODUCT: &str = addons::PRODUCT;
 fn file(name: &str) -> PathBuf {
     PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap())
-        .join(PRODUCT)
+        .join(if cfg!(horizon_addons) { PRODUCT } else { "Horizon Standard" })
         .join(name)
 }
 fn epoch() -> i64 {
@@ -101,7 +103,8 @@ struct Horizon {
     st: Stats,
     cloud: Arc<Mutex<Value>>,
     sound: Arc<Mutex<Sound>>,
-    tx: Sender<i32>,
+    tx: Sender<stats::SoundCommand>,
+    volume_display: Option<Instant>,
     wins: Vec<apps::Window>,
     prior: HWND,
     menu: Vec<(String, String)>,
@@ -542,6 +545,16 @@ impl Horizon {
             }
             320 => self.scroll(-1),
             321 => self.scroll(1),
+            322 => self.sort_favorites(),
+            330..=343 => {
+                let i = self.offset + ((id - 330) / 2) as usize;
+                let target = if id % 2 == 0 {
+                    i.saturating_sub(1)
+                } else {
+                    i + 1
+                };
+                self.move_favorite(i, target);
+            }
             300..=306 => {
                 let list = self.matches();
                 if let Some(idx) = list.get((id - 300) as usize + self.offset) {
@@ -581,6 +594,7 @@ impl Horizon {
             }
             85 => self.launch("https://github.com/nlagstrom/Horizon-Standard/releases/latest"),
             86 => self.cfg["dock"] = (!self.pref("dock")).into(),
+            87 if self.pref("dock") => self.toggle_dock(),
             70 => self.cfg["light"] = (!self.pref("light")).into(),
             25 => self.launch("ms-settings:dateandtime"),
             26 => self.month = (self.month - 1).max(-120),
@@ -590,7 +604,7 @@ impl Horizon {
             30 => self.scroll(-1),
             31 => self.scroll(1),
             40..=43 => {
-                let _ = self.tx.send(id - 39);
+                let _ = self.tx.send(stats::SoundCommand::Control(id - 39));
             }
             49..=54 => self.cfg["tone"] = (id - 49).into(),
             71 => self.switch_bar(!self.replacing),
@@ -630,7 +644,7 @@ impl Horizon {
             65 => unsafe { PostQuitMessage(0) },
             66 => self.launch(file(tr("Manual.sv.txt", "Manual.txt")).to_str().unwrap()),
             100..=200 => {
-                let _ = self.tx.send(id);
+                let _ = self.tx.send(stats::SoundCommand::Control(id));
             }
             1000..=1999 => {
                 if let Some(w) = self.wins.get((id - 1000) as usize) {
@@ -716,10 +730,44 @@ mod views;
 use std::sync::atomic::{AtomicBool, Ordering};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 static PREVIOUS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+fn wheel_steps(remainder: &mut i32, delta: i32) -> i32 {
+    *remainder += delta;
+    let steps = *remainder / 120;
+    *remainder %= 120;
+    steps
+}
+
+#[test]
+fn partial_wheel_steps() {
+    let mut rest = 0;
+    for (delta, expected) in [(30, 0), (90, 1), (-60, 0), (60, 0), (-240, -2)] {
+        assert_eq!(wheel_steps(&mut rest, delta), expected);
+    }
+}
+
+impl Horizon {
+    fn volume_area(&self, x: i32, y: i32) -> bool {
+        // The bar is drawn first. The Media navigation tab also uses ID 6.
+        let inside = |id| {
+            self.hits
+                .iter()
+                .find(|h| h.0 == id)
+                .is_some_and(|&(_, l, t, r, b)| x >= l && x < r && y >= t && y < b)
+        };
+        (self.enabled(3) && inside(6)) || (self.page == 6 && inside(90))
+    }
+}
+
 static REPAINT: AtomicBool = AtomicBool::new(true);
 static REFLOW: AtomicBool = AtomicBool::new(false);
 unsafe extern "system" fn proc(h: HWND, msg: u32, a: WPARAM, b: LPARAM) -> LRESULT {
     match msg {
+        // TrackPopupMenuEx runs its own message loop. Keep the taskbar lease
+        // alive only while that loop is still dispatching our normal timer.
+        WM_TIMER if a == 10 => {
+            taskbar::set(h, taskbar::UI, taskbar::now());
+            return 0;
+        }
         WM_ERASEBKGND => return 1,
         WM_PAINT => {
             ValidateRect(h, std::ptr::null());
@@ -937,6 +985,7 @@ fn main() {
             page: 0,
             cloud,
             sound,
+            volume_display: None,
             tx,
             wins: vec![],
             prior: null_mut(),
@@ -1076,7 +1125,16 @@ fn main() {
                         None
                     },
                 );
-                assert!(app.hits.len() >= 3)
+                assert!(app.hits.len() >= 3);
+                if page == 2 {
+                    for j in 0..app.wins.len().min(6) {
+                        let row = 1000 + j as i32;
+                        let &(_, l, t, r, b) = app.hits.iter().find(|h| h.0 == -row).unwrap();
+                        assert_eq!(app.zone((l + r) / 2, (t + b) / 2), -row);
+                        assert_eq!(app.zone(l - 2, (t + b) / 2), row);
+                    }
+                    report += "Window close targets PASS\n";
+                }
             }
             app.go(99);
             app.render(None);
@@ -1100,6 +1158,29 @@ fn main() {
             for i in 0..=8 {
                 app.cfg["modules"][i.to_string()] = true.into();
             }
+            let before_scroll_test = app.cfg.clone();
+            for top in [true, false] {
+                app.cfg["top"] = top.into();
+                for zoom in [60, 75, 100] {
+                    app.cfg["panel_zoom"] = zoom.into();
+                    for page in [0, 6] {
+                        app.go(page);
+                        app.render(None);
+                        let check = |id| {
+                            let &(_, l, t, r, b) = app.hits.iter().find(|v| v.0 == id).unwrap();
+                            app.volume_area((l + r) / 2, (t + b) / 2)
+                        };
+                        assert!(check(6));
+                        assert!(!check(2));
+                        if page == 6 {
+                            assert!(check(90) && check(43) && check(150) && check(41));
+                            assert!(!check(19));
+                        }
+                    }
+                }
+            }
+            app.cfg = before_scroll_test;
+            report += "Volume wheel targets PASS\n";
             for page in 9..=14 {
                 app.go(page);
                 app.render(None);
@@ -1125,7 +1206,7 @@ fn main() {
             }
             app.go(0);
             app.render(None);
-            assert_eq!(app.hits.len(), 3);
+            assert_eq!(app.hits.len(), 3 + usize::from(app.pref("dock")));
             app.action(401);
             assert!(app.enabled(1));
             app.action(411);
@@ -1228,10 +1309,30 @@ fn main() {
             app.go(1);
             assert_eq!(app.matches(), (0..10).collect::<Vec<_>>());
             app.render(None);
-            for id in [318, 319, 300, 2000] {
+            for id in [318, 319, 300, 2000, 322, 331, 332] {
                 let &(_, l, t, r, b) = app.hits.iter().find(|h| h.0 == id).unwrap();
                 assert_eq!(app.zone((l + r) / 2, (t + b) / 2), id);
             }
+            let original_pins = app.pins();
+            app.action(331);
+            assert_eq!(app.pins()[1], "app-0");
+            app.action(332);
+            assert_eq!(app.pins(), original_pins);
+            app.drop_favorite(2004, 2000);
+            assert_eq!(app.pins()[0], "app-4");
+            app.go(0);
+            app.go(1);
+            assert_eq!(app.matches()[0], 4);
+            app.query = "App".into();
+            app.action(322);
+            assert_eq!(app.pins()[0], "app-4");
+            app.query.clear();
+            app.action(343);
+            assert_eq!(app.offset, 1);
+            app.action(322);
+            assert_eq!(app.pins(), original_pins);
+            assert_eq!(app.offset, 0);
+            report += "Favorite order PASS\n";
             app.go(5);
             app.action(321);
             app.render(None);
@@ -1295,6 +1396,8 @@ fn main() {
 
         let mut last = Instant::now();
         let mut pressed = 0;
+        let mut volume_remainder = 0;
+        let mut last_close: Option<Instant> = None;
         let mut pos = POINT::default();
         let mut animation = false;
 
@@ -1321,37 +1424,79 @@ fn main() {
                 WM_HOTKEY if msg.wParam == 731 => app.switch_bar(!app.replacing),
                 WM_LBUTTONDOWN => {
                     pressed = id;
+                    if id >= 2000 && app.showing_favorites() {
+                        SetCapture(h);
+                    }
                     let prior = PREVIOUS.swap(0, Ordering::Relaxed) as HWND;
                     if app.page == 0 && !prior.is_null() {
                         app.prior = prior;
                     }
                 }
                 WM_LBUTTONUP => {
-                    if id == pressed && id != 0 {
-                        app.action(id)
+                    let dragging = GetCapture() == h;
+                    if dragging {
+                        ReleaseCapture();
+                    }
+                    if dragging && pressed >= 2000 && id != pressed && app.showing_favorites() {
+                        app.drop_favorite(pressed, id);
+                    } else if id == pressed && id != 0 {
+                        if app.page == 2 && (-1999..=-1000).contains(&id) {
+                            // A double click must not close the next row as it slides up.
+                            let delay = Duration::from_millis(GetDoubleClickTime() as u64);
+                            if !last_close.is_some_and(|t| t.elapsed() < delay)
+                                && context_menu::close_row(&app.wins, -id)
+                            {
+                                last_close = Some(Instant::now());
+                            }
+                        } else {
+                            app.action(id)
+                        }
                     }
                     pressed = 0;
                 }
                 WM_MBUTTONUP => app.go(if app.mini { 0 } else { 99 }),
-                WM_RBUTTONUP => app.go(8),
+                WM_RBUTTONUP => {
+                    if GetCapture() == h {
+                        ReleaseCapture();
+                    }
+                    pressed = 0;
+                    app.context_menu(if app.page == 2 { id.abs() } else { id });
+                    last_over = Instant::now();
+                }
                 WM_MOUSEWHEEL => {
-                    let dir = if (msg.wParam >> 16) as i16 > 0 { 1 } else { -1 };
-                    if app.page >= 2 && msg.wParam & 8 != 0 {
+                    let delta = (msg.wParam >> 16) as i16 as i32;
+                    let dir = delta.signum();
+                    // WM_MOUSEWHEEL uses screen coordinates, unlike mouse clicks.
+                    let mut cursor = POINT { x, y };
+                    let ctrl = msg.wParam & 8 != 0;
+                    if !hidden
+                        && !ctrl
+                        && ScreenToClient(h, &mut cursor) != 0
+                        && app.volume_area(cursor.x, cursor.y)
+                    {
+                        let steps = wheel_steps(&mut volume_remainder, delta);
+                        if steps != 0 {
+                            let _ = app.tx.send(stats::SoundCommand::Step(steps));
+                            app.volume_display = Some(Instant::now());
+                        }
+                    } else if app.page >= 2 && ctrl {
+                        volume_remainder = 0;
                         app.resize_panel(dir * 5)
                     } else {
+                        volume_remainder = 0;
                         app.scroll(-dir)
                     }
                 }
 
                 WM_MOUSEMOVE => {
-                    if !hidden && app.page == 0 && !app.mini && app.pref("dock") {
+                    if !hidden && app.dock.open {
                         app.dock_move(x, y);
                     }
                     if app.page == 2
-                        && (1000..2000).contains(&id)
-                        && app.preview != (id - 1000) as usize
+                        && (1000..2000).contains(&id.abs())
+                        && app.preview != (id.abs() - 1000) as usize
                     {
-                        app.preview = (id - 1000) as usize;
+                        app.preview = (id.abs() - 1000) as usize;
                         app.release();
                         app.dirty = true;
                     }
@@ -1379,6 +1524,16 @@ fn main() {
                     }
                     if msg.wParam == 10 {
                         app.pulse();
+                        if app
+                            .volume_display
+                            .is_some_and(|t| t.elapsed() >= Duration::from_millis(1200))
+                        {
+                            app.volume_display = None;
+                            app.dirty = true;
+                        }
+                        if app.page == 2 && pressed == 0 {
+                            app.prune_closed_windows();
+                        }
                         if app.dock.open && pressed == 0 {
                             app.dock_leave(hidden);
                         }

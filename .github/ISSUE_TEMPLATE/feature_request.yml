@@ -1,5 +1,5 @@
 name: Feature request / Förslag
-description: Suggest an improvement to Horizon Standard.
+description: Suggest an improvement to Horizon.
 body:
   - type: markdown
     attributes:

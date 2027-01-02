@@ -1,20 +1,22 @@
-HORIZON STANDARD 0.5.4   /   Windows 11 x64
+HORIZON 0.5.5   /   Windows 11 x64
 
 Välj Offline under installationen för att stänga av versionskontrollen och rensa väderorten vid nästa start. Se PRIVACY.md.
 
-Starta Horizon Standard från Start eller skrivbordet. Fältet visas på huvudskärmen. Horizon döljer Windows aktivitetsfält och Start-knappen på huvudskärmen medan programmet körs. Tryck på Windows-tangenten för att öppna Start. För musen till mitten av nederkanten för att visa Horizon. Om du väljer placering upptill använder du överkanten. Fältet göms efter 1,4 sekunder när du lämnar det och samtliga paneler är stängda.
+Starta Horizon från Start eller skrivbordet. Fältet visas på huvudskärmen. Horizon döljer Windows aktivitetsfält och Start-knappen på huvudskärmen medan programmet körs. Tryck på Windows-tangenten för att öppna Start. För musen till mitten av nederkanten för att visa Horizon. Om du väljer placering upptill använder du överkanten. Fältet göms efter 1,4 sekunder när du lämnar det och samtliga paneler är stängda.
 
 Visa Windows aktivitetsfält
 Välj kugghjulet och Visa Windows aktivitetsfält eller tryck Ctrl+Alt+F11. Nästa start använder ersättningsläget igen. Starta HorizonStandard.exe med --try för testläge.
 
-När Horizon avslutas eller kraschar visar en separat process Windows-fältet igen om Horizon dolde det. Vid låsning kan det ta några sekunder. Om båda programmen avbryts samtidigt, tryck på Windows-tangenten och sök efter Horizon Standard – återställ Windows aktivitetsfält.
+När Horizon avslutas eller kraschar visar en separat process Windows-fältet igen om Horizon dolde det. Vid låsning kan det ta några sekunder. Om båda programmen avbryts samtidigt, tryck på Windows-tangenten och sök efter Horizon – återställ Windows aktivitetsfält.
 
 Klicka för att öppna en panel. Stäng den med Esc eller krysset. Högerklicka för inställningar. Minimera med musens mittknapp. Klicka på minifältet för att öppna det igen.
 
 Start och favoriter
 Klicka på förstoringsglaset, skriv namnet på ett program och tryck på Enter. Sökningen visar genvägar från Start-menyn, Microsoft Store-appar och Windows-verktyg. Klicka på stjärnan i Alla program för att fästa eller lossa ett program. Start visar Favoriter först när du har fäst program. Skriv direkt för att söka bland alla program. I Mina favoriter visas åtta per sida. Bläddra med pilarna eller mushjulet och ta bort med ×. Nya appar och genvägar visas när du startar om Horizon.
 
-Docka  /  Högerklicka på fältet och välj Docka. För pekaren över fältet och sedan mot ikonerna. Ikonen under pekaren och dess grannar förstoras. Dockan visar upp till tolv fästa appar när Favoriter är aktiverat. Använd stjärnan för hela listan. Klicka på en appikon för att starta eller visa appen. Klicka igen för att minimera det aktiva fönstret.
+Sortera favoriter  /  I Start väljer du Favoriter. Dra ett namn till en annan rad, använd ↑ och ↓ på raden eller välj Sortera A–Ö. Ordningen sparas direkt och används även i dockan och Mina favoriter.
+
+Docka  /  Högerklicka på fältet och välj Docka. Klicka på de fyra rutorna mellan Sök och Öppna fönster för att visa eller dölja dockan. Ikonen under pekaren och dess grannar förstoras. Dockan visar upp till tolv fästa appar när Favoriter är aktiverat. Använd stjärnan för hela listan. Klicka på en appikon för att starta eller visa appen. Klicka igen för att minimera det aktiva fönstret. Högerklicka på en app i dockan, Start eller Favoriter för att se snabbval och hantera favoriter. För Chrome kan du välja Ny flik, Nytt fönster eller Nytt inkognitofönster. Klicka på × till höger på en rad i Öppna fönster för att stänga det fönstret. Programmet kan fråga om du vill spara eller fortsätta i bakgrunden. Du kan också högerklicka på raden eller förhandsvisningen för att visa, minimera, maximera, återställa eller stänga just det fönstret. Valen beror på fönstrets läge och programmet. Högerklicka och välj Avsluta aktivitet för att tvångsavsluta fönstrets process utan bekräftelse. Alla fönster i processen stängs och osparat arbete kan gå förlorat. Andra processer kan fortsätta i bakgrunden.
 
 Fönster
 Välj de överlappande rutorna och för musen över en rad för att se en förhandsvisning. Välj det aktiva fönstret igen för att minimera det. Rulla listan med mushjulet. Vissa skyddade och minimerade fönster kan sakna bild.
@@ -23,7 +25,7 @@ Dator och grafik
 Horizon mäter CPU, RAM, lagring på C och nätverkstrafik på fysiska nätverkskort. GPU visar den mest belastade grafikmotorn enligt Windows prestandaräknare. Ett streck betyder att värdet saknas eller drivrutinen saknar stöd.
 
 Media
-Välj högtalaren för att styra Windows mediesession, klicka på ljudnivån för att stänga av eller slå på ljud och välj volym med reglaget. Snabbval öppnar Windows-inställningar.
+Välj högtalaren för att styra Windows mediesession, klicka på ljudnivån för att stänga av eller slå på ljud och välj volym med reglaget. Rulla mushjulet över högtalaren på fältet eller över mediekortet för att höja eller sänka volymen med två procentenheter per steg. Avstängt ljud förblir avstängt. Ctrl + mushjul ändrar panelens storlek. Snabbval öppnar Windows-inställningar.
 
 Kalender och valfritt väder
 Klicka på klockan, skriv en ort och klicka på Hämta väder eller tryck Enter. Använd bara ort, ingen gatuadress. Första matchningen visas med landskod. Orten sparas lokalt och skickas till Open-Meteos ortsökning, följt av en väderförfrågan för ortens koordinater. Uppdatering vid start och var tjugonde minut. Klicka på Stäng av för att glömma orten och stoppa framtida hämtningar. Klockslaget anger senaste hämtning. Väderdata från Open-Meteo (https://open-meteo.com), CC BY 4.0, orter från GeoNames.
@@ -35,9 +37,9 @@ Paneler
 Alla paneler utom Start delar samma storlek. Grundinställningen är 75 % av fältets längd. Använd − och + i Öppna fönster eller håll Ctrl och rulla mushjulet över en panel. Välj mellan 60 och 100 % i steg om fem procentenheter. Start och aktivitetsfältet behåller sina mått. Inställningarna sparas direkt. Klicka på Dölj automatiskt för att behålla fältet synligt. Spelläge försöker automatiskt dölja fältet vid helskärm på huvudskärmen.
 
 Installation och avinstallation
-Installation gäller ditt Windows-konto. Autostart är förvald. Avmarkera den vid installationen eller kör installationsfilen igen för att ändra valet. Avsluta Horizon Standard med kugghjulet före en uppdatering eller avinstallation. Avinstallera från Inställningar > Appar > Installerade appar. Dina egna val finns kvar i %LOCALAPPDATA%\Horizon Standard\val.json. Ta bort den filen för att nollställa dem.
+Installation gäller ditt Windows-konto. Autostart är förvald. Avmarkera den vid installationen eller kör installationsfilen igen för att ändra valet. Avsluta Horizon med kugghjulet före en uppdatering eller avinstallation. Avinstallera från Inställningar > Appar > Installerade appar. Dina egna val finns kvar i %LOCALAPPDATA%\Horizon Standard\val.json. Ta bort den filen för att nollställa dem.
 
-Version 0.5.4 använder ett lägre, rundat fält med svart genomskinlig bakgrund. Välj den vita färgknappen för svartvitt utseende. Stäng av Glaseffekt för en täckande bakgrund.
+Version 0.5.5 använder ett lägre, rundat fält med svart genomskinlig bakgrund. Välj den vita färgknappen för svartvitt utseende. Stäng av Glaseffekt för en täckande bakgrund.
 
 
 

@@ -1,5 +1,5 @@
 name: Bug report / Felrapport
-description: Describe a problem in Horizon Standard.
+description: Describe a problem in Horizon.
 body:
   - type: markdown
     attributes:

@@ -102,14 +102,35 @@ pub struct Sound {
     pub volume: Option<i32>,
     pub mute: bool,
 }
-pub fn sound(rx: std::sync::mpsc::Receiver<i32>, out: Arc<Mutex<Sound>>) {
+pub enum SoundCommand {
+    Control(i32),
+    Step(i32),
+}
+
+fn stepped_volume(current: f32, steps: i32) -> f32 {
+    ((current * 100.).round() as i32 + steps * 2).clamp(0, 100) as f32 / 100.
+}
+
+#[test]
+fn wheel_limits() {
+    assert_eq!(stepped_volume(0.02, -1), 0.);
+    assert_eq!(stepped_volume(0.01, -3), 0.);
+    assert_eq!(stepped_volume(0.99, 2), 1.);
+    assert_eq!(stepped_volume(0.40, 3), 0.46);
+}
+
+pub fn sound(rx: std::sync::mpsc::Receiver<SoundCommand>, out: Arc<Mutex<Sound>>) {
     unsafe {
         if RoInitialize(RO_INIT_MULTITHREADED).is_err() {
             return;
         }
         let mut manager = None;
-        let mut action = 0;
+        let mut command = SoundCommand::Control(0);
         loop {
+            let action = match command {
+                SoundCommand::Control(id) => id,
+                SoundCommand::Step(_) => 0,
+            };
             let mut data = Sound::default();
             let _: windows::core::Result<()> = (|| {
                 let dev: IMMDeviceEnumerator =
@@ -117,7 +138,10 @@ pub fn sound(rx: std::sync::mpsc::Receiver<i32>, out: Arc<Mutex<Sound>>) {
                 let v: IAudioEndpointVolume = dev
                     .GetDefaultAudioEndpoint(eRender, eMultimedia)?
                     .Activate(CLSCTX_ALL, None)?;
-                if (100..=200).contains(&action) {
+                if let SoundCommand::Step(steps) = command {
+                    let level = stepped_volume(v.GetMasterVolumeLevelScalar()?, steps);
+                    v.SetMasterVolumeLevelScalar(level, std::ptr::null())?;
+                } else if (100..=200).contains(&action) {
                     v.SetMasterVolumeLevelScalar((action - 100) as f32 / 100., std::ptr::null())?
                 }
                 if action == 4 {
@@ -127,33 +151,43 @@ pub fn sound(rx: std::sync::mpsc::Receiver<i32>, out: Arc<Mutex<Sound>>) {
                 data.mute = v.GetMute()?.as_bool();
                 Ok(())
             })();
-            let _: windows::core::Result<()> = (|| {
-                if manager.is_none() {
-                    manager = Some(Sessions::RequestAsync()?.join()?)
+            if matches!(command, SoundCommand::Step(_)) || action >= 4 {
+                // Rapid wheel input should not wait for media metadata or clear the title.
+                if data.volume.is_some() {
+                    let mut shared = out.lock().unwrap();
+                    shared.volume = data.volume;
+                    shared.mute = data.mute;
+                    REPAINT.store(true, Ordering::Relaxed);
                 }
-                let s = manager.as_ref().unwrap().GetCurrentSession()?;
-                match action {
-                    1 => {
-                        s.TrySkipPreviousAsync()?.join()?;
+            } else {
+                let _: windows::core::Result<()> = (|| {
+                    if manager.is_none() {
+                        manager = Some(Sessions::RequestAsync()?.join()?)
                     }
-                    2 => {
-                        s.TryTogglePlayPauseAsync()?.join()?;
+                    let s = manager.as_ref().unwrap().GetCurrentSession()?;
+                    match action {
+                        1 => {
+                            s.TrySkipPreviousAsync()?.join()?;
+                        }
+                        2 => {
+                            s.TryTogglePlayPauseAsync()?.join()?;
+                        }
+                        3 => {
+                            s.TrySkipNextAsync()?.join()?;
+                        }
+                        _ => {}
                     }
-                    3 => {
-                        s.TrySkipNextAsync()?.join()?;
-                    }
-                    _ => {}
-                }
-                let p = s.TryGetMediaPropertiesAsync()?.join()?;
-                data.title = p.Title()?.to_string();
-                data.artist = p.Artist()?.to_string();
-                Ok(())
-            })();
-            *out.lock().unwrap() = data;
+                    let p = s.TryGetMediaPropertiesAsync()?.join()?;
+                    data.title = p.Title()?.to_string();
+                    data.artist = p.Artist()?.to_string();
+                    Ok(())
+                })();
+                *out.lock().unwrap() = data;
+            }
             match rx.recv_timeout(Duration::from_millis(1500)) {
-                Ok(v) => action = v,
+                Ok(v) => command = v,
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
-                _ => action = 0,
+                _ => command = SoundCommand::Control(0),
             }
         }
     }

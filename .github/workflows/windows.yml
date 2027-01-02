@@ -78,13 +78,13 @@ jobs:
           $out = (New-Item -ItemType Directory -Path dist).FullName
           & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 /INPUTCHARSET UTF8 "/DDIST=$out" "/DBIN=$dir\horizon-standard.exe" "/DGUARD=$dir\horizon-standard-guard.exe" setup.nsi
           if ($LASTEXITCODE) { throw 'Packaging failed' }
-          ./ci/verify.ps1 -Folder dist -Files Horizon-Standard-Setup.exe
+          ./ci/verify.ps1 -Folder dist -Files Horizon-Setup.exe
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         id: installer
         with:
           name: unsigned-installer
           if-no-files-found: error
-          path: dist/Horizon-Standard-Setup.exe
+          path: dist/Horizon-Setup.exe
       - name: Request installer signing
         if: inputs.sign
         uses: SignPath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627
@@ -100,17 +100,17 @@ jobs:
           output-artifact-directory: signed
       - name: Verify installer
         if: inputs.sign
-        run: ./ci/verify.ps1 -Folder signed -Files Horizon-Standard-Setup.exe -Signed
+        run: ./ci/verify.ps1 -Folder signed -Files Horizon-Setup.exe -Signed
       - name: Checksum signed installer
         if: inputs.sign
         run: |
-          $hash = (Get-FileHash signed/Horizon-Standard-Setup.exe).Hash.ToLowerInvariant()
-          "$hash  Horizon-Standard-Setup.exe" | Set-Content signed/SHA256-Horizon-Standard.txt -Encoding ascii
+          $hash = (Get-FileHash signed/Horizon-Setup.exe).Hash.ToLowerInvariant()
+          "$hash  Horizon-Setup.exe" | Set-Content signed/SHA256-Horizon.txt -Encoding ascii
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: inputs.sign
         with:
           name: verified-installer
           if-no-files-found: error
           path: |
-            signed/Horizon-Standard-Setup.exe
-            signed/SHA256-Horizon-Standard.txt
+            signed/Horizon-Setup.exe
+            signed/SHA256-Horizon.txt

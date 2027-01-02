@@ -149,7 +149,14 @@ impl Dock {
     }
 }
 impl Horizon {
-    fn open_dock(&mut self) {
+    pub(super) fn toggle_dock(&mut self) {
+        if self.dock.open {
+            self.go(0);
+            return;
+        }
+        if self.page != 0 {
+            self.go(0);
+        }
         let mut items = vec![
             (
                 1,
@@ -235,7 +242,6 @@ impl Horizon {
     }
     pub fn dock_move(&mut self, x: i32, y: i32) {
         if !self.dock.open {
-            self.open_dock();
             return;
         }
         let (_, bar) = self.dock_rects();
@@ -304,7 +310,11 @@ impl Horizon {
         }
         let (tray, bar) = self.dock_rects();
         let margin = (self.s * 58.) as i32;
-        let inside = (pos.y >= bar.top && pos.y < bar.bottom && pos.x >= 0 && pos.x < self.width)
+        // Allow a diagonal approach from the button at the left of the bar.
+        let inside = (pos.y >= tray.top.min(bar.top)
+            && pos.y < tray.bottom.max(bar.bottom)
+            && pos.x >= 0
+            && pos.x < self.width)
             || (pos.x >= tray.left - margin
                 && pos.x < tray.right + margin
                 && pos.y >= tray.top - if self.top() { 8 } else { margin }
@@ -403,7 +413,32 @@ impl Horizon {
         for top in [false, true] {
             self.cfg["top"] = top.into();
             self.go(0);
-            self.open_dock();
+            self.render(None);
+            let center = |id| {
+                let &(_, l, t, r, b) = self.hits.iter().find(|h| h.0 == id).unwrap();
+                ((l + r) / 2, (t + b) / 2)
+            };
+            let (bx, by) = center(87);
+            assert!(center(1).0 < bx && bx < center(2).0);
+            self.dock_move(bx, by);
+            assert!(!self.dock.open);
+            self.action(self.zone(bx, by));
+            assert!(self.dock.open);
+            let pinned: Vec<_> = self
+                .pins()
+                .into_iter()
+                .filter(|p| self.menu.iter().any(|entry| &entry.1 == p))
+                .take(12)
+                .collect();
+            assert_eq!(
+                self.dock
+                    .items
+                    .iter()
+                    .filter(|i| i.0 >= 2000)
+                    .map(|i| i.2.clone())
+                    .collect::<Vec<_>>(),
+                pinned
+            );
             for _ in 0..60 {
                 self.poll_icons();
                 if self.dock.pending.is_none() {
@@ -430,9 +465,14 @@ impl Horizon {
                 }
                 .into(),
             ));
-            for ((id, ..), (cx, _)) in self.dock.items.iter().zip(self.dock.geometry()) {
+            for ((id, _, path, _), (cx, _)) in self.dock.items.iter().zip(self.dock.geometry()) {
                 assert_eq!(self.zone((cx * self.s).round() as i32, y), *id);
+                if *id >= 2000 {
+                    assert_eq!(&self.context_target(*id).unwrap().1, path);
+                }
             }
+            self.action(87);
+            assert!(!self.dock.open);
             self.go(8);
             assert!(!self.dock.open);
             self.render(None);

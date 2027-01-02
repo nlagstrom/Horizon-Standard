@@ -45,11 +45,11 @@ BEGIN
  BEGIN
   BLOCK "040904B0"
   BEGIN
-   VALUE "ProductName", "Horizon Standard\0"
+   VALUE "ProductName", "Horizon\0"
    VALUE "ProductVersion", "{version}\0"
-   VALUE "FileDescription", "Horizon Standard\0"
+   VALUE "FileDescription", "Horizon\0"
    VALUE "FileVersion", "{version}\0"
-   VALUE "LegalCopyright", "Horizon Standard contributors\0"
+   VALUE "LegalCopyright", "Horizon contributors\0"
   END
  END
  BLOCK "VarFileInfo"

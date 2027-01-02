@@ -179,7 +179,7 @@ impl Horizon {
             self.dirty = false;
             return;
         }
-        let audio = if sound.mute {
+        let audio = if sound.mute && self.volume_display.is_none() {
             tr("Tyst", "Muted").into()
         } else {
             sound.volume.map_or("–".into(), |v| format!("{v} %"))
@@ -231,6 +231,9 @@ impl Horizon {
         }
         #[cfg(horizon_addons)]
         self.extra_items(&mut items);
+        if self.pref("dock") {
+            items.insert(1, (87, 49, "", ""));
+        }
         items.push((8, 49, "\u{e713}", ""));
         let gap = 5;
         let available = W - 20 - gap * (items.len() as i32 - 1);
@@ -248,6 +251,7 @@ impl Horizon {
             #[cfg(not(horizon_addons))]
             let selected = false;
             let active = selected
+                || (id == 87 && self.dock.open)
                 || (id != 10 && id == self.page)
                 || (id == 411 && self.page == 10)
                 || (id == 417 && self.page == 13);
@@ -265,6 +269,22 @@ impl Horizon {
                 c.rect(x, y, w, pill, pill / 2, c.glow(id, fill));
             }
             c.hit(id, x, 0, w, bh);
+            if id == 87 {
+                let side = ((bh - 6) / 2).clamp(4, 6);
+                for dx in [0, side + 3] {
+                    for dy in [0, side + 3] {
+                        c.rect(
+                            x + (w - side * 2 - 3) / 2 + dx,
+                            (bh - side * 2 - 3) / 2 + dy,
+                            side,
+                            side,
+                            2,
+                            fg,
+                        );
+                    }
+                }
+                continue;
+            }
             if id == 8 && updates::available() {
                 c.rect(x + w - 11, bh / 2 - 9, 7, 7, 4, color);
             }
@@ -312,6 +332,21 @@ impl Horizon {
                 continue;
             }
             if id == 6 && w < 83 {
+                if self.volume_display.is_some() {
+                    c.print(
+                        x,
+                        0,
+                        w,
+                        bh,
+                        &audio,
+                        13,
+                        if sound.mute { AMBER } else { fg },
+                        true,
+                        true,
+                        false,
+                    );
+                    continue;
+                }
                 c.icon(
                     x,
                     0,
@@ -514,7 +549,7 @@ impl Horizon {
             c.button(9, 899, 16, 48, 33, "×", false);
             match self.page {
                 1 => {
-                    let fav = self.favorites && self.query.is_empty();
+                    let fav = self.showing_favorites();
                     c.button(318, 26, 71, 114, 40, tr("Favoriter", "Favorites"), fav);
                     c.button(319, 146, 71, 126, 40, tr("Alla program", "All apps"), !fav);
                     c.rect(280, 69, 310, 44, 12, CARD);
@@ -567,7 +602,36 @@ impl Horizon {
                                 },
                             ),
                         );
-                        c.hit(id, 26, y, 508, 36);
+                        let sortable = fav && matches.len() > 1;
+                        c.hit(id, 26, y, if sortable { 420 } else { 508 }, 36);
+                        if sortable {
+                            let row = self.offset + j;
+                            for (down, label) in [(0, "↑"), (1, "↓")] {
+                                if (down == 0 && row == 0)
+                                    || (down == 1 && row + 1 == matches.len())
+                                {
+                                    continue;
+                                }
+                                let button = 330 + 2 * j as i32 + down;
+                                let x = 446 + down * 44;
+                                c.hit(button, x, y, 44, 36);
+                                if self.hover == button {
+                                    c.rect(x + 3, y + 2, 38, 32, 12, c.glow(button, CARD));
+                                }
+                                c.print(
+                                    x,
+                                    y,
+                                    44,
+                                    36,
+                                    label,
+                                    18,
+                                    if self.hover == button { color } else { DIM },
+                                    false,
+                                    true,
+                                    false,
+                                );
+                            }
+                        }
                         let pinned = self.pins().contains(&self.menu[idx].1);
                         let star = 300 + j as i32;
                         c.hit(star, 534, y, 56, 36);
@@ -587,19 +651,38 @@ impl Horizon {
                             },
                         );
                         c.icon(30, y, 42, 36, "\u{e71d}", 15, color);
-                        c.text(78, y + 5, 453, &self.menu[idx].0, 15, WHITE)
+                        c.text(
+                            78,
+                            y + 5,
+                            if sortable { 364 } else { 453 },
+                            &self.menu[idx].0,
+                            15,
+                            WHITE,
+                        )
                     }
-                    c.text(
-                        620,
-                        72,
-                        320,
-                        tr(
-                            "Stjärnan fäster eller lossar",
-                            "Click a star to pin or unpin",
-                        ),
-                        16,
-                        WHITE,
-                    );
+                    if fav && matches.len() > 1 {
+                        c.button(322, 620, 71, 113, 40, tr("Sortera A–Ö", "Sort A–Z"), false);
+                        c.text(
+                            745,
+                            78,
+                            205,
+                            tr("Dra eller använd ↑ ↓", "Drag or use ↑ ↓"),
+                            15,
+                            DIM,
+                        );
+                    } else {
+                        c.text(
+                            620,
+                            72,
+                            320,
+                            tr(
+                                "Stjärnan fäster eller lossar",
+                                "Click a star to pin or unpin",
+                            ),
+                            16,
+                            WHITE,
+                        );
+                    }
                     let actions = [
                         (11, tr("Mina favoriter", "My favorites")),
                         (12, tr("Grafik", "Graphics")),
@@ -702,7 +785,24 @@ impl Horizon {
                                 );
                             }
                         }
-                        c.text(71, y + 9, 277, &w.name, 15, WHITE)
+                        c.text(71, y + 9, 243, &w.name, 15, WHITE);
+                        c.hit(-id, 318, y, 43, 43);
+                        let hot = self.hover == -id;
+                        if hot {
+                            c.rect(322, y + 4, 35, 35, 16, 0xb33140);
+                        }
+                        c.print(
+                            318,
+                            y,
+                            43,
+                            43,
+                            "×",
+                            22,
+                            if hot { WHITE } else { DIM },
+                            false,
+                            true,
+                            false,
+                        );
                     }
                     c.rect(376, 70, 573, 322, 12, CARD);
                     if let Some(w) = self.wins.get(self.preview) {
@@ -968,6 +1068,7 @@ impl Horizon {
                 }
                 6 => {
                     c.rect(26, 71, 431, 317, 18, CARD);
+                    c.hit(90, 26, 71, 431, 317);
                     c.icon(45, 89, 60, 55, "\u{e8d6}", 32, color);
                     c.text(
                         52,

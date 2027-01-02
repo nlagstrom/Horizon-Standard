@@ -1,24 +1,26 @@
-HORIZON STANDARD 0.5.4   /   Windows 11 x64
+HORIZON 0.5.5   /   Windows 11 x64
 
 Select Offline during setup to disable update checks and clear weather on the next launch. See PRIVACY.md.
 
 Getting started
-Close Horizon Standard before installing an update. Run Horizon-Standard-Setup.exe and select your preferred installer language. Startup at sign-in is selected by default. Change it by running setup again.
+Close Horizon before installing an update. Run Horizon-Setup.exe and select your preferred installer language. Startup at sign-in is selected by default. Change it by running setup again.
 
 Move the pointer to the center of the bottom edge of your main screen to show Horizon. If you selected top placement, use the top edge. The bar disappears 1.4 seconds after you move away and close all panels. Right-click for settings. Close a panel with Esc, × or a click outside it. Middle-click to shrink the bar and click the mini bar to expand it.
 
 Windows taskbar
 Horizon hides the taskbar and Start button on your primary screen. Press the Windows key to open Start. Press Ctrl+Alt+F11 or choose Show Windows taskbar in Settings to switch back. Normal launches use replacement mode. Run HorizonStandard.exe --try to test alongside the Windows taskbar.
 
-A separate process restores the Windows taskbar when Horizon exits or stops responding. Allow a few seconds. If both processes stop at once, press the Windows key and search for Horizon Standard – Restore Windows taskbar (or återställ Windows aktivitetsfält for Swedish installations).
+A separate process restores the Windows taskbar when Horizon exits or stops responding. Allow a few seconds. If both processes stop at once, press the Windows key and search for Horizon – Restore Windows taskbar (or återställ Windows aktivitetsfält for Swedish installations).
 
 Apps and windows
 Click Search and type a program name. Press Enter to open it. Click a star in All apps to pin or unpin an app. Start opens on Favorites when you have pinned apps. Type to search all apps. My favorites shows eight apps per page. Use the arrows or scroll to change pages and click × to unpin. Search includes Microsoft Store apps. Restart Horizon to see newly installed apps and shortcuts. Click the overlapping squares to list windows. Hover for previews and scroll to see more. Select the previously active window to minimize it. Protected or minimized windows may not offer previews.
 
-Dock  /  Right-click the bar and select Dock. Move the pointer over the bar, then across the icons to magnify them. With Favorites enabled, the dock shows up to twelve pinned apps. Click the star to see them all. Click an app icon to launch or show it. Click again to minimize its active window.
+Sort favorites  /  In Start, choose Favorites. Drag a name to another row, use the arrows on a row or choose Sort A–Z. The order is saved immediately and shared with the dock and My favorites.
+
+Dock  /  Right-click the bar and select Dock. Click the four squares between Search and Open windows to show or hide the dock. Hover over the icons to magnify them. With Favorites enabled, the dock shows up to twelve pinned apps. Click the star to see them all. Click an app icon to launch or show it. Click again to minimize its active window. Right-click an app in the dock, Start or Favorites to see shortcuts and manage favorites. For Chrome, choose New tab, New window or New Incognito window. In Open windows, click × on the right of a row to close that window. The app may prompt you to save or keep running in the background. You can also right-click a row or its preview to show, minimize, maximize, restore or close that specific window. Available actions depend on the app and window state. Right-click and choose End task to terminate the process without confirmation. All windows in that process close and unsaved work may be lost. Other processes may keep running.
 
 Performance and media
-CPU and RAM show system usage. Disk readings cover C. Network rates cover physical adapters. GPU shows the busiest engine reported by Windows. A dash means no reading. Click the speaker to access media controls, volume and Windows shortcuts.
+CPU and RAM show system usage. Disk readings cover C. Network rates cover physical adapters. GPU shows the busiest engine reported by Windows. A dash means no reading. Click the speaker to access media controls, volume and Windows shortcuts. Scroll over the speaker on the bar or the media card to adjust volume by two percentage points per notch. Muted audio stays muted. Ctrl + wheel resizes the panel.
 
 Calendar and weather
 Click the time and enter a city. Press Enter or Get weather. The city is sent to Open-Meteo for geocoding and its coordinates are used to fetch the forecast every 20 minutes. Check the country code. Choose Turn off to remove the city. Weather data by Open-Meteo and location data by GeoNames.
