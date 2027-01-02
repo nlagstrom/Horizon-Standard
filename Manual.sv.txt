@@ -1,4 +1,4 @@
-HORIZON STANDARD 0.5.2   /   Windows 11 x64
+HORIZON STANDARD 0.5.3   /   Windows 11 x64
 
 Välj Offline under installationen för att stänga av versionskontrollen och rensa väderorten vid nästa start. Se PRIVACY.md.
 
@@ -12,7 +12,7 @@ När Horizon avslutas eller kraschar visar en separat process Windows-fältet ig
 Klicka för att öppna en panel. Stäng den med Esc eller krysset. Högerklicka för inställningar. Minimera med musens mittknapp. Klicka på minifältet för att öppna det igen.
 
 Start och favoriter
-Klicka på förstoringsglaset, skriv namnet på ett program och tryck på Enter. Sökningen visar genvägar från Start-menyn samt några Windows-verktyg. Klicka på stjärnan i Alla program för att fästa eller lossa ett program. Start visar Favoriter först när du har fäst program. Skriv direkt för att söka bland alla program. I Mina favoriter visas åtta per sida. Bläddra med pilarna eller mushjulet och ta bort med ×. Genvägarna uppdateras när programmet startas om.
+Klicka på förstoringsglaset, skriv namnet på ett program och tryck på Enter. Sökningen visar genvägar från Start-menyn, Microsoft Store-appar och Windows-verktyg. Klicka på stjärnan i Alla program för att fästa eller lossa ett program. Start visar Favoriter först när du har fäst program. Skriv direkt för att söka bland alla program. I Mina favoriter visas åtta per sida. Bläddra med pilarna eller mushjulet och ta bort med ×. Nya appar och genvägar visas när du startar om Horizon.
 
 Fönster
 Välj de överlappande rutorna och för musen över en rad för att se en förhandsvisning. Välj det aktiva fönstret igen för att minimera det. Rulla listan med mushjulet. Vissa skyddade och minimerade fönster kan sakna bild.
@@ -35,7 +35,7 @@ Alla paneler utom Start delar samma storlek. Grundinställningen är 75 % av fä
 Installation och avinstallation
 Installation gäller ditt Windows-konto. Autostart är förvald. Avmarkera den vid installationen eller kör installationsfilen igen för att ändra valet. Avsluta Horizon Standard med kugghjulet före en uppdatering eller avinstallation. Avinstallera från Inställningar > Appar > Installerade appar. Dina egna val finns kvar i %LOCALAPPDATA%\Horizon Standard\val.json. Ta bort den filen för att nollställa dem.
 
-Version 0.5.2 använder ett lägre, rundat fält med svart genomskinlig bakgrund. Välj den vita färgknappen för svartvitt utseende. Stäng av Glaseffekt för en täckande bakgrund.
+Version 0.5.3 använder ett lägre, rundat fält med svart genomskinlig bakgrund. Välj den vita färgknappen för svartvitt utseende. Stäng av Glaseffekt för en täckande bakgrund.
 
 
 

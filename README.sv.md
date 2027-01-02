@@ -7,7 +7,7 @@
 
 Ett kompakt aktivitetsfält med glaseffekt för Windows 11 x64, byggt i Rust.
 
-**[Ladda ner för Windows](https://github.com/nlagstrom/Horizon-Standard/releases/latest/download/Horizon-Standard-Setup.exe)** · [Ladda ner demo · engelska, 38 s](https://github.com/nlagstrom/Horizon-Standard/releases/download/v0.5.2/Horizon-Standard-0.5.2-Reddit-EN.mp4) · [Versionsnyheter](https://github.com/nlagstrom/Horizon-Standard/releases/latest)
+**[Stabil version för Windows](https://github.com/nlagstrom/Horizon-Standard/releases/latest/download/Horizon-Standard-Setup.exe)** · [Ladda ner demo · engelska, 38 s](https://github.com/nlagstrom/Horizon-Standard/releases/download/v0.5.2/Horizon-Standard-0.5.2-Reddit-EN.mp4) · [Versionsnyheter](https://github.com/nlagstrom/Horizon-Standard/releases/latest)
 
 [Code signing policy](SIGNING.md) · [Integritet](PRIVACY.md) · [MIT](LICENSE)
 
@@ -15,13 +15,13 @@ Ett kompakt aktivitetsfält med glaseffekt för Windows 11 x64, byggt i Rust.
 
 https://github.com/user-attachments/assets/441f0b66-4432-4553-9581-a0eb598a472d
 
-## Testversion 0.5.2 · Favoriter i Start
+## Testversion 0.5.3 · Microsoft Store-appar i Start
 
-[Hämta installationsfilen för 0.5.2 (osignerad)](https://github.com/nlagstrom/Horizon-Standard/releases/download/v0.5.2/Horizon-Standard-Setup.exe)
+[Hämta installationsfilen för 0.5.3 (osignerad)](https://github.com/nlagstrom/Horizon-Standard/releases/download/v0.5.3/Horizon-Standard-Setup.exe)
 
-Klicka på stjärnan i Alla program. Start visar sedan dina favoriter först. Skriv för att söka bland alla program. Du kan nu spara fler än åtta favoriter.
+Sök efter Microsoft Store-appar som ChatGPT bland dina vanliga genvägar. Klicka på stjärnan för att fästa en app i Favoriter. Starta om Horizon när du har installerat nya appar.
 
-[Hämta osignerad testversion och Horizon Agent](https://github.com/nlagstrom/Horizon-Standard/releases/tag/v0.5.2) · [Serverguide](Servers.txt)
+[Hämta osignerad testversion och Horizon Agent](https://github.com/nlagstrom/Horizon-Standard/releases/tag/v0.5.3) · [Serverguide](Servers.txt)
 
 Högerklicka och välj **Moduler**. Välj vilka knappar som syns, koppla lokala appar och spara egna HTTPS-länkar. Lägg till upp till sex egna SSH-profiler för Linux, även via befintlig WireGuard. Serverpanelen är avstängd från början. Agenten öppnar ingen ny port.
 

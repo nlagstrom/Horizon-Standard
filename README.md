@@ -7,7 +7,7 @@ English · [Svenska](README.sv.md)
 
 A compact glass taskbar for Windows 11 x64, built in Rust.
 
-**[Download for Windows](https://github.com/nlagstrom/Horizon-Standard/releases/latest/download/Horizon-Standard-Setup.exe)** · [Download demo · 38s](https://github.com/nlagstrom/Horizon-Standard/releases/download/v0.5.2/Horizon-Standard-0.5.2-Reddit-EN.mp4) · [Release notes](https://github.com/nlagstrom/Horizon-Standard/releases/latest)
+**[Stable release for Windows](https://github.com/nlagstrom/Horizon-Standard/releases/latest/download/Horizon-Standard-Setup.exe)** · [Download demo · 38s](https://github.com/nlagstrom/Horizon-Standard/releases/download/v0.5.2/Horizon-Standard-0.5.2-Reddit-EN.mp4) · [Release notes](https://github.com/nlagstrom/Horizon-Standard/releases/latest)
 
 [Code signing policy](SIGNING.md) · [Privacy](PRIVACY.md) · [MIT](LICENSE)
 
@@ -15,13 +15,13 @@ A compact glass taskbar for Windows 11 x64, built in Rust.
 
 https://github.com/user-attachments/assets/441f0b66-4432-4553-9581-a0eb598a472d
 
-## 0.5.2 preview · Favorites in Start
+## 0.5.3 preview · Microsoft Store apps in Start
 
-[Download the 0.5.2 installer (unsigned)](https://github.com/nlagstrom/Horizon-Standard/releases/download/v0.5.2/Horizon-Standard-Setup.exe)
+[Download the 0.5.3 installer (unsigned)](https://github.com/nlagstrom/Horizon-Standard/releases/download/v0.5.3/Horizon-Standard-Setup.exe)
 
-Click a star in All apps. Start will show your favorites first. Type to search all apps. You can now pin more than eight favorites.
+Search for Microsoft Store apps such as ChatGPT alongside traditional shortcuts. Click the star to pin an app to Favorites. Restart Horizon after installing new apps.
 
-[Get the unsigned preview and Horizon Agent](https://github.com/nlagstrom/Horizon-Standard/releases/tag/v0.5.2) · [Server guide](Servers.txt)
+[Get the unsigned preview and Horizon Agent](https://github.com/nlagstrom/Horizon-Standard/releases/tag/v0.5.3) · [Server guide](Servers.txt)
 
 Right-click and choose **Modules**. Choose what appears, bind local apps and add HTTPS shortcuts. Connect up to six Linux servers using your own OpenSSH aliases, including over an existing WireGuard tunnel. Server polling is off by default. The agent runs on demand without listening on a new port.
 

@@ -81,6 +81,67 @@ pub fn list() -> Vec<Window> {
     }
     v
 }
+// Store apps have stable application IDs but often no Start Menu shortcut.
+fn packaged_apps() -> windows::core::Result<Vec<(String, String)>> {
+    use windows::Win32::System::Com::{
+        CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED,
+    };
+    use windows::Win32::UI::Shell::{
+        BHID_EnumItems, FOLDERID_AppsFolder, IEnumShellItems, IShellItem, SHGetKnownFolderItem,
+        KF_FLAG_DEFAULT, SIGDN, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING,
+    };
+    struct Apartment;
+    impl Drop for Apartment {
+        fn drop(&mut self) {
+            unsafe { CoUninitialize() }
+        }
+    }
+    fn name(item: &IShellItem, kind: SIGDN) -> Option<String> {
+        unsafe {
+            let ptr = item.GetDisplayName(kind).ok()?;
+            let value = ptr.to_string().ok();
+            CoTaskMemFree(Some(ptr.0.cast()));
+            value.filter(|v| !v.trim().is_empty())
+        }
+    }
+    let mut apps = Vec::new();
+    unsafe {
+        // A pre-existing MTA can also enumerate items. Only balance our own init.
+        let _apartment = CoInitializeEx(None, COINIT_APARTMENTTHREADED)
+            .is_ok()
+            .then(|| Apartment);
+        let folder: IShellItem = SHGetKnownFolderItem(&FOLDERID_AppsFolder, KF_FLAG_DEFAULT, None)?;
+        let items: IEnumShellItems = folder.BindToHandler(None, &BHID_EnumItems)?;
+        loop {
+            let mut slot = [None];
+            items.Next(&mut slot, None)?;
+            let Some(item) = &slot[0] else { break };
+            let Some(id) = name(item, SIGDN_PARENTRELATIVEPARSING) else {
+                continue;
+            };
+            if id.contains('!') && !id.contains([':', '/', '\\']) {
+                if let Some(label) = name(item, SIGDN_NORMALDISPLAY) {
+                    apps.push((label, format!(r"shell:AppsFolder\{id}")));
+                }
+            }
+        }
+    }
+    Ok(apps)
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "requires an interactive Windows shell and installed app"]
+fn registered_app_in_menu() {
+    let id = std::env::var("HORIZON_TEST_APP_ID").unwrap();
+    let label = std::env::var("HORIZON_TEST_APP_NAME").unwrap();
+    let target = format!(r"shell:AppsFolder\{id}");
+    let apps = packaged_apps().unwrap();
+    println!("Packaged apps: {}", apps.len());
+    assert!(apps.contains(&(label.clone(), target.clone())));
+    assert!(menu().contains(&(label, target)));
+}
+
 pub fn menu() -> Vec<(String, String)> {
     fn scan(dir: PathBuf, l: &mut Vec<(String, String)>, depth: u8) {
         if depth > 7 {
@@ -110,6 +171,9 @@ pub fn menu() -> Vec<(String, String)> {
             0,
         )
     }
+    if let Ok(packaged) = packaged_apps() {
+        v.extend(packaged);
+    }
     v.sort_by_key(|x| x.0.to_lowercase());
     v.dedup_by(|a, b| a.0 == b.0);
     for (name, target) in [
@@ -131,6 +195,7 @@ pub fn menu() -> Vec<(String, String)> {
             r"C:\Windows\System32\notepad.exe",
         ),
     ] {
+        v.retain(|(label, path)| !path.starts_with("shell:AppsFolder") || label != name);
         v.insert(0, (name.into(), target.into()))
     }
     v

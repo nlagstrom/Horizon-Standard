@@ -1,4 +1,4 @@
-HORIZON STANDARD 0.5.2   /   Windows 11 x64
+HORIZON STANDARD 0.5.3   /   Windows 11 x64
 
 Select Offline during setup to disable update checks and clear weather on the next launch. See PRIVACY.md.
 
@@ -13,7 +13,7 @@ Horizon hides the taskbar and Start button on your primary screen. Press the Win
 A separate process restores the Windows taskbar when Horizon exits or stops responding. Allow a few seconds. If both processes stop at once, press the Windows key and search for Horizon Standard – Restore Windows taskbar (or återställ Windows aktivitetsfält for Swedish installations).
 
 Apps and windows
-Click Search and type a program name. Press Enter to open it. Click a star in All apps to pin or unpin an app. Start opens on Favorites when you have pinned apps. Type to search all apps. My favorites shows eight apps per page. Use the arrows or scroll to change pages and click × to unpin. New shortcuts appear after restarting Horizon. Click the overlapping squares to list windows. Hover for previews and scroll to see more. Select the previously active window to minimize it. Protected or minimized windows may not offer previews.
+Click Search and type a program name. Press Enter to open it. Click a star in All apps to pin or unpin an app. Start opens on Favorites when you have pinned apps. Type to search all apps. My favorites shows eight apps per page. Use the arrows or scroll to change pages and click × to unpin. Search includes Microsoft Store apps. Restart Horizon to see newly installed apps and shortcuts. Click the overlapping squares to list windows. Hover for previews and scroll to see more. Select the previously active window to minimize it. Protected or minimized windows may not offer previews.
 
 Performance and media
 CPU and RAM show system usage. Disk readings cover C. Network rates cover physical adapters. GPU shows the busiest engine reported by Windows. A dash means no reading. Click the speaker to access media controls, volume and Windows shortcuts.
