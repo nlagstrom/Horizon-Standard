@@ -30,6 +30,7 @@ fn from(s: &[u16]) -> String {
 }
 
 mod apps;
+mod dock;
 mod draw;
 
 use draw::*;
@@ -104,6 +105,7 @@ struct Horizon {
     wins: Vec<apps::Window>,
     prior: HWND,
     menu: Vec<(String, String)>,
+    dock: dock::Dock,
     query: String,
     favorites: bool,
     save_failed: bool,
@@ -292,6 +294,8 @@ impl Horizon {
                     + if self.page != 0 {
                         (EXTRA as f64 * self.panel_scale()).round() as i32
                             + if self.zoom() < 100 { 6 } else { 0 }
+                    } else if self.dock.open {
+                        (dock::HEIGHT as f64 * self.s).round() as i32
                     } else {
                         0
                     }
@@ -320,7 +324,9 @@ impl Horizon {
             };
             // Leave a pixel for antialiasing. Clip any underlying compositor surface too.
             let pad = if float && self.height < 32 { 0 } else { 1 };
-            let region = if let Some((panel, bar)) = self.panel_rects() {
+            let region = if self.dock.open {
+                CreateRectRgn(0, 0, self.width, self.height)
+            } else if let Some((panel, bar)) = self.panel_rects() {
                 let d = (44. * self.panel_scale()).round() as i32;
                 let r = CreateRoundRectRgn(
                     panel.left,
@@ -397,6 +403,7 @@ impl Horizon {
         }
     }
     fn go(&mut self, n: i32) {
+        self.dock.close(self.h);
         if n == 1 {
             self.favorites = self.page != 5
                 && self
@@ -426,7 +433,9 @@ impl Horizon {
     }
     fn toggle_window(&mut self, target: HWND) {
         let prior = self.prior;
-        self.go(0);
+        if !self.dock.open {
+            self.go(0);
+        }
         unsafe {
             if IsWindow(target) == 0 {
                 return;
@@ -475,6 +484,16 @@ impl Horizon {
     }
     fn action(&mut self, id: i32) {
         self.dirty = true;
+        if self.dock.open {
+            if let Some(path) = self.dock.target_path(id) {
+                if let Some(h) = apps::running(&path, self.prior) {
+                    self.toggle_window(h);
+                } else {
+                    apps::open(&path);
+                }
+                return;
+            }
+        }
         #[cfg(horizon_addons)]
         if self.extra_action(id) {
             return;
@@ -561,6 +580,7 @@ impl Horizon {
                 updates::enable(!self.pref("no_updates"));
             }
             85 => self.launch("https://github.com/nlagstrom/Horizon-Standard/releases/latest"),
+            86 => self.cfg["dock"] = (!self.pref("dock")).into(),
             70 => self.cfg["light"] = (!self.pref("light")).into(),
             25 => self.launch("ms-settings:dateandtime"),
             26 => self.month = (self.month - 1).max(-120),
@@ -601,6 +621,7 @@ impl Horizon {
                     "panel_zoom",
                     "bar_px",
                     "pinned",
+                    "dock",
                 ] {
                     self.cfg.as_object_mut().unwrap().remove(k);
                 }
@@ -623,7 +644,11 @@ impl Horizon {
             }
             _ => {}
         }
-        if (49..=63).contains(&id) || (81..=84).contains(&id) || id == 70 || (72..=76).contains(&id)
+        if (49..=63).contains(&id)
+            || (81..=84).contains(&id)
+            || id == 70
+            || id == 86
+            || (72..=76).contains(&id)
         {
             let _ = fs::write(file("val.json"), self.cfg.to_string());
             self.layout();
@@ -916,6 +941,7 @@ fn main() {
             wins: vec![],
             prior: null_mut(),
             menu: vec![],
+            dock: Default::default(),
             query: String::new(),
             favorites: false,
             save_failed: false,
@@ -1004,6 +1030,9 @@ fn main() {
         app.menu = apps::menu();
         if diagnostic {
             let mut report = format!("Menu={}\n", app.menu.len());
+            if std::env::args().any(|a| a == "--check-dock") {
+                report += &format!("Dock PASS, icons={}\n", app.check_dock());
+            }
             if std::env::args().any(|a| a == "--weather-test") {
                 report += &format!("weather={}\n", weather::lookup("Berlin").is_some());
             }
@@ -1315,6 +1344,9 @@ fn main() {
                 }
 
                 WM_MOUSEMOVE => {
+                    if !hidden && app.page == 0 && !app.mini && app.pref("dock") {
+                        app.dock_move(x, y);
+                    }
                     if app.page == 2
                         && (1000..2000).contains(&id)
                         && app.preview != (id - 1000) as usize
@@ -1334,7 +1366,10 @@ fn main() {
                     }
                 }
                 WM_TIMER => {
-                    if animation {
+                    if msg.wParam == 12 && app.dock.open {
+                        app.dock_tick();
+                    }
+                    if animation && msg.wParam == 11 {
                         app.glow = (app.glow + 2).min(15);
                         app.dirty = true;
                         if app.glow >= 15 {
@@ -1344,6 +1379,9 @@ fn main() {
                     }
                     if msg.wParam == 10 {
                         app.pulse();
+                        if app.dock.open && pressed == 0 {
+                            app.dock_leave(hidden);
+                        }
                         let active = GetForegroundWindow();
                         if app.page == 0 && !active.is_null() && active != h {
                             app.prior = active;

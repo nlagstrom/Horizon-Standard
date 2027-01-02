@@ -235,10 +235,12 @@ impl Canvas {
             dest
         }
     }
-    pub fn light(&mut self) {
+    pub fn light(&mut self, bar_only: Option<RECT>) {
         unsafe {
             GdiFlush();
-            for v in std::slice::from_raw_parts_mut(self.buf, (self.w * self.h) as usize) {
+            let rows = bar_only.map_or(0..self.h, |bar| bar.top..bar.bottom);
+            let pixels = std::slice::from_raw_parts_mut(self.buf, (self.w * self.h) as usize);
+            for v in &mut pixels[(rows.start * self.w) as usize..(rows.end * self.w) as usize] {
                 let [b, g, r, _] = v.to_le_bytes();
                 let pivot = 255 + b.max(g).max(r) as i32 * -1 - b.min(g).min(r) as i32;
                 *v = u32::from_le_bytes([
@@ -257,6 +259,7 @@ impl Canvas {
         alpha: u32,
         radius: f32,
         parts: Option<(RECT, RECT)>,
+        dock: bool,
         save: Option<PathBuf>,
     ) {
         unsafe {
@@ -281,7 +284,13 @@ impl Canvas {
                         (r.right - r.left) as f32,
                         height,
                         if is_bar { height / 2. } else { radius },
-                        if is_bar && alpha != 255 { 96 } else { alpha },
+                        if is_bar && alpha != 255 {
+                            96
+                        } else if dock && alpha != 255 {
+                            160
+                        } else {
+                            alpha
+                        },
                     )
                 } else {
                     (x, y, self.w as f32, self.h as f32, radius, alpha)
@@ -299,6 +308,22 @@ impl Canvas {
                 } else {
                     1.
                 };
+                // Raised app tiles and their label extend past the dock glass.
+                // Empty pixels above the bar stay transparent to mouse events.
+                if dock
+                    && parts.is_some_and(|(_, bar)| {
+                        let row = i as i32 / self.w;
+                        row < bar.top || row >= bar.bottom
+                    })
+                {
+                    if rgb != BG {
+                        *v = 0xff000000 | rgb;
+                    } else {
+                        let opacity = ((alpha.min(255) as f32) * coverage).round() as u32;
+                        *v = (opacity << 24) | if bright { opacity * 0x010101 } else { 0 };
+                    }
+                    continue;
+                }
                 let glass = floating && alpha < 255;
                 let light = bright;
                 let tone = if light { 0xffffff - rgb } else { rgb };

@@ -1,6 +1,6 @@
 <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
   <zip-file>
-    <pe-file path="Horizon-Standard-Setup.exe" product-name="Horizon Standard" product-version="0.5.3" file-version="0.5.3">
+    <pe-file path="Horizon-Standard-Setup.exe" product-name="Horizon Standard" product-version="0.5.4" file-version="0.5.4">
       <authenticode-sign/>
     </pe-file>
   </zip-file>

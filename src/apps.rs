@@ -81,6 +81,150 @@ pub fn list() -> Vec<Window> {
     }
     v
 }
+
+// Match the shortcut's executable or package ID, never a document or tab title.
+fn link_target(path: &str) -> Option<String> {
+    use windows::core::{Interface, PCWSTR};
+    use windows::Win32::System::Com::*;
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+    unsafe {
+        let init = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let result = (|| {
+            let link: IShellLinkW =
+                CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+            let file: IPersistFile = link.cast().ok()?;
+            file.Load(PCWSTR(wide(path).as_ptr()), STGM_READ).ok()?;
+            let mut buf = [0; 4096];
+            link.GetArguments(&mut buf).ok()?;
+            // A document, a browser profile or a web app can share a host process.
+            if from(&buf)
+                .split_whitespace()
+                .any(|arg| !arg.starts_with("--source-shortcut-location="))
+            {
+                return None;
+            }
+            buf.fill(0);
+            link.GetPath(&mut buf, null_mut(), 0).ok()?;
+            let exe = from(&buf);
+            exe.to_lowercase().ends_with(".exe").then_some(exe)
+        })();
+        if init.is_ok() {
+            CoUninitialize();
+        }
+        result
+    }
+}
+
+fn process_identity(h: HWND, packaged: bool) -> Option<String> {
+    use windows_sys::Win32::{
+        Storage::Packaging::Appx::GetApplicationUserModelId, System::Threading::*,
+    };
+    unsafe {
+        let mut pid = 0;
+        GetWindowThreadProcessId(h, &mut pid);
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() {
+            return None;
+        }
+        let mut buf = [0; 4096];
+        let mut len = buf.len() as u32;
+        let ok = if packaged {
+            GetApplicationUserModelId(process, &mut len, buf.as_mut_ptr()) == 0
+        } else {
+            QueryFullProcessImageNameW(process, 0, buf.as_mut_ptr(), &mut len) != 0
+        };
+        CloseHandle(process);
+        ok.then(|| from(&buf))
+    }
+}
+
+pub fn running(path: &str, prior: HWND) -> Option<HWND> {
+    let package = path.strip_prefix(r"shell:AppsFolder\");
+    let key = if let Some(id) = package {
+        id.to_owned()
+    } else if path.to_lowercase().ends_with(".lnk") {
+        link_target(path)?
+    } else {
+        path.to_owned()
+    }
+    .to_lowercase();
+    let explorer = key.ends_with(r"\explorer.exe");
+    list()
+        .into_iter()
+        .map(|w| w.handle)
+        .filter(|&h| {
+            if explorer {
+                let mut class = [0; 80];
+                unsafe {
+                    GetClassNameW(h, class.as_mut_ptr(), 80);
+                }
+                if !matches!(from(&class).as_str(), "CabinetWClass" | "ExploreWClass") {
+                    return false;
+                }
+            }
+            process_identity(h, package.is_some()).is_some_and(|id| id.to_lowercase() == key)
+        })
+        .min_by_key(|&h| (h != prior, unsafe { IsIconic(h) != 0 }))
+}
+
+#[test]
+#[ignore = "requires an open app and the matching Start shortcut"]
+fn dock_matches_running_window() {
+    let path = std::env::var("HORIZON_TEST_TARGET").unwrap();
+    let h = std::env::var("HORIZON_TEST_HWND")
+        .unwrap()
+        .parse::<usize>()
+        .unwrap() as HWND;
+    assert_eq!(running(&path, h), Some(h));
+    assert_eq!(running(r"shell:AppsFolder\Missing.Package!App", h), None);
+}
+#[test]
+#[ignore = "requires an interactive Windows desktop"]
+fn dock_toggle_roundtrip() {
+    unsafe {
+        let exe = std::env::current_exe().unwrap();
+        let path = exe.to_str().unwrap();
+        let make = || {
+            CreateWindowExW(
+                WS_EX_NOACTIVATE,
+                wide("STATIC").as_ptr(),
+                wide("Horizon dock test").as_ptr(),
+                WS_POPUP | WS_VISIBLE,
+                -10000,
+                -10000,
+                64,
+                64,
+                null_mut(),
+                null_mut(),
+                GetModuleHandleW(null_mut()),
+                null_mut(),
+            )
+        };
+        let first = make();
+        let second = make();
+        assert!(!first.is_null() && !second.is_null());
+        for h in [first, second] {
+            let target = running(path, h).unwrap();
+            assert_eq!(target, h);
+            assert!(should_minimize(target, h, IsIconic(target) != 0));
+            ShowWindowAsync(target, SW_MINIMIZE);
+            let mut msg = MSG::default();
+            let pump = |msg: &mut MSG| {
+                while PeekMessageW(msg, null_mut(), 0, 0, PM_REMOVE) != 0 {
+                    DispatchMessageW(msg);
+                }
+            };
+            pump(&mut msg);
+            assert_ne!(IsIconic(h), 0);
+            assert!(!should_minimize(h, h, IsIconic(h) != 0));
+            focus(h);
+            pump(&mut msg);
+            assert_eq!(IsIconic(h), 0);
+        }
+        DestroyWindow(first);
+        DestroyWindow(second);
+    }
+}
 // Store apps have stable application IDs but often no Start Menu shortcut.
 fn packaged_apps() -> windows::core::Result<Vec<(String, String)>> {
     use windows::Win32::System::Com::{

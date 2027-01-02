@@ -15,13 +15,13 @@ A compact glass taskbar for Windows 11 x64, built in Rust.
 
 https://github.com/user-attachments/assets/441f0b66-4432-4553-9581-a0eb598a472d
 
-## 0.5.3 preview · Microsoft Store apps in Start
+## 0.5.4 preview · Interactive dock
 
-[Download the 0.5.3 installer (unsigned)](https://github.com/nlagstrom/Horizon-Standard/releases/download/v0.5.3/Horizon-Standard-Setup.exe)
+[Download the 0.5.4 installer (unsigned)](https://github.com/nlagstrom/Horizon-Standard/releases/download/v0.5.4/Horizon-Standard-Setup.exe)
 
-Search for Microsoft Store apps such as ChatGPT alongside traditional shortcuts. Click the star to pin an app to Favorites. Restart Horizon after installing new apps.
+Right-click the bar and turn on **Dock** in Settings. Hover over the bar, then move across the icons to magnify them. Click to launch or focus an app, click again to minimize it, and click once more to restore it. Pin apps from Start with the star. The dock shows up to 12 favorites, including Microsoft Store apps.
 
-[Get the unsigned preview and Horizon Agent](https://github.com/nlagstrom/Horizon-Standard/releases/tag/v0.5.3) · [Server guide](Servers.txt)
+[Get the unsigned preview and Horizon Agent](https://github.com/nlagstrom/Horizon-Standard/releases/tag/v0.5.4) · [Server guide](Servers.txt)
 
 Right-click and choose **Modules**. Choose what appears, bind local apps and add HTTPS shortcuts. Connect up to six Linux servers using your own OpenSSH aliases, including over an existing WireGuard tunnel. Server polling is off by default. The agent runs on demand without listening on a new port.
 

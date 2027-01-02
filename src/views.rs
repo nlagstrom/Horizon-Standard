@@ -164,7 +164,7 @@ impl Horizon {
             }
             let mut c = if scale == 2 { c.half() } else { c };
             if self.pref("light") {
-                c.light()
+                c.light(None)
             };
             c.paint(
                 self.h,
@@ -172,6 +172,7 @@ impl Horizon {
                 if self.pref("solid") { 255 } else { 106 },
                 self.height as f32 / 2.,
                 None,
+                false,
                 save,
             );
             self.hits = c.hits.clone();
@@ -189,7 +190,11 @@ impl Horizon {
         } else {
             0
         };
-        let parts = self.panel_rects();
+        let parts = if self.dock.open {
+            Some(self.dock_rects())
+        } else {
+            self.panel_rects()
+        };
         if let Some((_, bar)) = parts {
             c.y = 0;
             unsafe {
@@ -413,6 +418,17 @@ impl Horizon {
                 format!("{caption} {v}")
             };
             c.print(x + 33, 0, w - 33, bh, &label, 13, WHITE, true, false, false)
+        }
+        if self.dock.open {
+            let (tray, bar) = parts.unwrap();
+            for (_, _, t, _, b) in &mut c.hits {
+                *t = bar.top * scale;
+                *b = bar.bottom * scale;
+            }
+            unsafe {
+                SetViewportOrgEx(c.dc, 0, 0, null_mut());
+            }
+            self.draw_dock(&mut c, tray);
         }
         if self.page != 0 {
             c.y = if self.top() { bh } else { 0 };
@@ -1216,7 +1232,7 @@ impl Horizon {
                         84,
                         484,
                         289,
-                        462,
+                        248,
                         43,
                         if self.pref("no_updates") {
                             tr("Versionskontroll · Av", "Check for updates · Off")
@@ -1224,6 +1240,19 @@ impl Horizon {
                             tr("Versionskontroll · På", "Check for updates · On")
                         },
                         !self.pref("no_updates"),
+                    );
+                    c.button(
+                        86,
+                        740,
+                        289,
+                        206,
+                        43,
+                        if self.pref("dock") {
+                            tr("Docka · På", "Dock · On")
+                        } else {
+                            tr("Docka · Av", "Dock · Off")
+                        },
+                        self.pref("dock"),
                     );
                     c.button(67, 26, 350, 137, 43, tr("Minimera", "Minimize"), true);
                     c.button(66, 171, 350, 146, 43, "Manual", false);
@@ -1277,7 +1306,7 @@ impl Horizon {
         }
         let mut c = if scale == 2 { c.half() } else { c };
         if self.pref("light") {
-            c.light()
+            c.light(parts.filter(|_| self.dock.open).map(|(_, bar)| bar))
         };
         c.paint(
             self.h,
@@ -1289,12 +1318,15 @@ impl Horizon {
             } else {
                 142
             },
-            if self.page == 0 {
+            if self.dock.open {
+                21. * self.s as f32
+            } else if self.page == 0 {
                 self.height as f32 / 2.
             } else {
                 (44. * self.panel_scale()).round() as f32 / 2.
             },
             parts,
+            self.dock.open,
             save,
         );
         self.hits = c.hits.clone();
