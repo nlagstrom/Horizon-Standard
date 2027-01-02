@@ -7,7 +7,7 @@
 
 Ett kompakt aktivitetsfält med glaseffekt för Windows 11 x64, byggt i Rust.
 
-**[Hämta Horizon 0.5.5 (osignerad testversion)](https://github.com/nlagstrom/Horizon-Standard/releases/download/v0.5.5/Horizon-Setup.exe)** · **[Stabil version för Windows](https://github.com/nlagstrom/Horizon-Standard/releases/latest/download/Horizon-Standard-Setup.exe)** · [Ladda ner demo · engelska, 38 s](https://github.com/nlagstrom/Horizon-Standard/releases/download/v0.5.2/Horizon-Standard-0.5.2-Reddit-EN.mp4) · [Versionsnyheter](https://github.com/nlagstrom/Horizon-Standard/releases/tag/v0.5.5)
+**[Hämta Horizon 0.5.5 (osignerad testversion)](https://github.com/nlagstrom/Horizon/releases/download/v0.5.5/Horizon-Setup.exe)** · **[Stabil version för Windows](https://github.com/nlagstrom/Horizon/releases/latest/download/Horizon-Standard-Setup.exe)** · [Ladda ner demo · engelska, 38 s](https://github.com/nlagstrom/Horizon/releases/download/v0.5.2/Horizon-Standard-0.5.2-Reddit-EN.mp4) · [Versionsnyheter](https://github.com/nlagstrom/Horizon/releases/tag/v0.5.5)
 
 [Code signing policy](SIGNING.md) · [Integritet](PRIVACY.md) · [MIT](LICENSE)
 
@@ -24,11 +24,11 @@ Horizon Standard heter nu **Horizon**. Du kan uppdatera direkt och behålla dina
 - Högerklicka på en app för snabbval, till exempel privata fönster i webbläsare som stöds.
 - Klicka på × för att stänga ett fönster normalt. **Avsluta aktivitet** avslutar processen direkt utan bekräftelse. Osparat arbete i dess fönster kan gå förlorat.
 
-[Hämta installationsfilen för 0.5.5 (osignerad)](https://github.com/nlagstrom/Horizon-Standard/releases/download/v0.5.5/Horizon-Setup.exe)
+[Hämta installationsfilen för 0.5.5 (osignerad)](https://github.com/nlagstrom/Horizon/releases/download/v0.5.5/Horizon-Setup.exe)
 
 Högerklicka på fältet och slå på **Docka** i Inställningar. Klicka på de fyra rutorna mellan Sök och Öppna fönster för att visa eller dölja dockan. För pekaren över ikonerna för att förstora dem. Klicka för att starta eller visa en app, klicka igen för att minimera och en gång till för att återställa. Fäst appar med stjärnan i Start. Dockan visar upp till 12 favoriter, även appar från Microsoft Store.
 
-[Hämta osignerad testversion och Horizon Agent](https://github.com/nlagstrom/Horizon-Standard/releases/tag/v0.5.5) · [Serverguide](Servers.txt)
+[Hämta osignerad testversion och Horizon Agent](https://github.com/nlagstrom/Horizon/releases/tag/v0.5.5) · [Serverguide](Servers.txt)
 
 Högerklicka och välj **Moduler**. Välj vilka knappar som syns, koppla lokala appar och spara egna HTTPS-länkar. Lägg till upp till sex egna SSH-profiler för Linux, även via befintlig WireGuard. Serverpanelen är avstängd från början. Agenten öppnar ingen ny port.
 
@@ -52,7 +52,7 @@ Inget konto behövs. Inställningar sparas i `%LOCALAPPDATA%\Horizon Standard\va
 
 Installationsfilen är osignerad. Jämför resultatet från `Get-FileHash .\Horizon-Setup.exe` med SHA-256-filen på versionssidan.
 
-[Manual](Manual.sv.txt) · [Rapportera fel](https://github.com/nlagstrom/Horizon-Standard/issues/new?template=bug_report.yml) · [Föreslå en funktion](https://github.com/nlagstrom/Horizon-Standard/issues/new?template=feature_request.yml)
+[Manual](Manual.sv.txt) · [Rapportera fel](https://github.com/nlagstrom/Horizon/issues/new?template=bug_report.yml) · [Föreslå en funktion](https://github.com/nlagstrom/Horizon/issues/new?template=feature_request.yml)
 
 ## Bygge
 

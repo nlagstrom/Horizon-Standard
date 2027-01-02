@@ -592,7 +592,7 @@ impl Horizon {
                 self.cfg["no_updates"] = (!self.pref("no_updates")).into();
                 updates::enable(!self.pref("no_updates"));
             }
-            85 => self.launch("https://github.com/nlagstrom/Horizon-Standard/releases/latest"),
+            85 => self.launch("https://github.com/nlagstrom/Horizon/releases/latest"),
             86 => self.cfg["dock"] = (!self.pref("dock")).into(),
             87 if self.pref("dock") => self.toggle_dock(),
             70 => self.cfg["light"] = (!self.pref("light")).into(),

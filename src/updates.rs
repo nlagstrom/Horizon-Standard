@@ -32,7 +32,7 @@ pub fn start(on: bool) {
                     retry = epoch() + 3600;
                     if let Some(tag) = weather::get(
                         "api.github.com",
-                        "/repos/nlagstrom/Horizon-Standard/releases/latest",
+                        "/repos/nlagstrom/Horizon/releases/latest",
                     )
                     .and_then(|v| {
                         v["tag_name"]

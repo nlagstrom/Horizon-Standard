@@ -52,7 +52,7 @@ En SSH-inloggning per aktiv profil var 30:e, 60:e eller 90:e sekund medan Horizo
 
 https://man.openbsd.org/sshd.8#AUTHORIZED_KEYS_FILE_FORMAT
 https://docs.docker.com/engine/install/linux-postinstall/
-https://github.com/nlagstrom/Horizon-Standard/releases
+https://github.com/nlagstrom/Horizon/releases
 
 
 EN  Choose an interval on each server tab. CPU and network use about three seconds initially, then the time between valid readings. Enable prometheus with true. Set prometheus_url to a trusted base URL such as https://metrics.example.org/prom without credentials or query parameters. For a live test run HorizonStandard.exe --check-server atlas in a writable private folder. It connects three times at 30-second intervals and writes server-check.json.

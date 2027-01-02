@@ -7,7 +7,7 @@ English · [Svenska](README.sv.md)
 
 A compact glass taskbar for Windows 11 x64, built in Rust.
 
-**[Download Horizon 0.5.5 preview (unsigned)](https://github.com/nlagstrom/Horizon-Standard/releases/download/v0.5.5/Horizon-Setup.exe)** · **[Stable release for Windows](https://github.com/nlagstrom/Horizon-Standard/releases/latest/download/Horizon-Standard-Setup.exe)** · [Download demo · 38s](https://github.com/nlagstrom/Horizon-Standard/releases/download/v0.5.2/Horizon-Standard-0.5.2-Reddit-EN.mp4) · [Release notes](https://github.com/nlagstrom/Horizon-Standard/releases/tag/v0.5.5)
+**[Download Horizon 0.5.5 preview (unsigned)](https://github.com/nlagstrom/Horizon/releases/download/v0.5.5/Horizon-Setup.exe)** · **[Stable release for Windows](https://github.com/nlagstrom/Horizon/releases/latest/download/Horizon-Standard-Setup.exe)** · [Download demo · 38s](https://github.com/nlagstrom/Horizon/releases/download/v0.5.2/Horizon-Standard-0.5.2-Reddit-EN.mp4) · [Release notes](https://github.com/nlagstrom/Horizon/releases/tag/v0.5.5)
 
 [Code signing policy](SIGNING.md) · [Privacy](PRIVACY.md) · [MIT](LICENSE)
 
@@ -24,11 +24,11 @@ Horizon Standard is now **Horizon**. Existing users can update in place. Your se
 - Right-click an app for shortcuts, including private windows in supported browsers.
 - Click × to close a window normally. **End task** immediately stops the selected process without confirmation. Unsaved work in its windows can be lost.
 
-[Download the 0.5.5 installer (unsigned)](https://github.com/nlagstrom/Horizon-Standard/releases/download/v0.5.5/Horizon-Setup.exe)
+[Download the 0.5.5 installer (unsigned)](https://github.com/nlagstrom/Horizon/releases/download/v0.5.5/Horizon-Setup.exe)
 
 Right-click the bar and turn on **Dock** in Settings. Click the four squares between Search and Open windows to toggle the dock. Hover over icons to magnify them. Click to launch or focus an app, click again to minimize it, and click once more to restore it. Pin apps from Start with the star. The dock shows up to 12 favorites, including Microsoft Store apps.
 
-[Get the unsigned preview and Horizon Agent](https://github.com/nlagstrom/Horizon-Standard/releases/tag/v0.5.5) · [Server guide](Servers.txt)
+[Get the unsigned preview and Horizon Agent](https://github.com/nlagstrom/Horizon/releases/tag/v0.5.5) · [Server guide](Servers.txt)
 
 Right-click and choose **Modules**. Choose what appears, bind local apps and add HTTPS shortcuts. Connect up to six Linux servers using your own OpenSSH aliases, including over an existing WireGuard tunnel. Server polling is off by default. The agent runs on demand without listening on a new port.
 
@@ -54,7 +54,7 @@ No account required. Preferences stay in `%LOCALAPPDATA%\Horizon Standard\val.js
 
 The installer is unsigned. Compare the output of `Get-FileHash .\Horizon-Setup.exe` with the SHA-256 file on the release page.
 
-[Manual](Manual.txt) · [Report a bug](https://github.com/nlagstrom/Horizon-Standard/issues/new?template=bug_report.yml) · [Suggest a feature](https://github.com/nlagstrom/Horizon-Standard/issues/new?template=feature_request.yml)
+[Manual](Manual.txt) · [Report a bug](https://github.com/nlagstrom/Horizon/issues/new?template=bug_report.yml) · [Suggest a feature](https://github.com/nlagstrom/Horizon/issues/new?template=feature_request.yml)
 
 ## Build from source
 

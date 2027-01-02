@@ -13,7 +13,7 @@ permissions:
   actions: read
 jobs:
   build:
-    if: github.ref == 'refs/heads/main' && github.repository == 'nlagstrom/Horizon-Standard'
+    if: github.ref == 'refs/heads/main' && github.repository == 'nlagstrom/Horizon'
     runs-on: windows-2022
     timeout-minutes: 150
     defaults:
